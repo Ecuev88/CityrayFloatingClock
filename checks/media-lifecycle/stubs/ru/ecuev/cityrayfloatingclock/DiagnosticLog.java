@@ -1,0 +1,1 @@
+package ru.ecuev.cityrayfloatingclock;import android.content.Context;public class DiagnosticLog {public static final DiagnosticLog INSTANCE=new DiagnosticLog();public void record(Context c,String s,String e,String d){} }

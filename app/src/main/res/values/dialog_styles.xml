@@ -1,0 +1,42 @@
+<resources>
+    <style name="ClockDialog" parent="android:style/Theme.Material.Dialog.Alert">
+        <item name="android:textColorPrimary">#F4F7FC</item>
+        <item name="android:textColorSecondary">#A2AEC0</item>
+    </style>
+    <style name="ClockDialog.CITYRAY">
+        <item name="android:colorAccent">#69BCEB</item>
+    </style>
+    <style name="ClockDialog.GRAPHITE">
+        <item name="android:colorAccent">#D1D5DB</item>
+    </style>
+    <style name="ClockDialog.OCEAN">
+        <item name="android:colorAccent">#59D8EF</item>
+    </style>
+    <style name="ClockDialog.FOREST">
+        <item name="android:colorAccent">#80D7A2</item>
+    </style>
+    <style name="ClockDialog.AMBER">
+        <item name="android:colorAccent">#F6C36E</item>
+    </style>
+    <style name="ClockDialog.VIOLET">
+        <item name="android:colorAccent">#C5A5FF</item>
+    </style>
+    <style name="ClockDialog.ROSE">
+        <item name="android:colorAccent">#F4A0BF</item>
+    </style>
+    <style name="ClockDialog.COPPER">
+        <item name="android:colorAccent">#F3AA89</item>
+    </style>
+    <style name="ClockDialog.SLATE">
+        <item name="android:colorAccent">#B6C9EA</item>
+    </style>
+    <style name="ClockDialog.LIME">
+        <item name="android:colorAccent">#C3DF7C</item>
+    </style>
+    <style name="ClockDialog.TEAL">
+        <item name="android:colorAccent">#76E2CA</item>
+    </style>
+    <style name="ClockDialog.RUBY">
+        <item name="android:colorAccent">#FF99A7</item>
+    </style>
+</resources>

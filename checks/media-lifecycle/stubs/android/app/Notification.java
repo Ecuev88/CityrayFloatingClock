@@ -1,0 +1,1 @@
+package android.app; import android.os.Bundle; public class Notification {public static final String EXTRA_MEDIA_SESSION="session", EXTRA_TITLE="title",EXTRA_TEXT="text",CATEGORY_TRANSPORT="transport"; public Bundle extras=new Bundle(); public String category;}

@@ -1,0 +1,226 @@
+Lru/cityray/mediawidget/LoopingMediaText;
+ FIELD Lru/cityray/mediawidget/LoopingMediaText;->animator:Landroid/animation/ValueAnimator;
+ FIELD Lru/cityray/mediawidget/LoopingMediaText;->line:Ljava/lang/String;
+ FIELD Lru/cityray/mediawidget/LoopingMediaText;->offset:F
+ FIELD Lru/cityray/mediawidget/LoopingMediaText;->paint:Landroid/graphics/Paint;
+ FIELD Lru/cityray/mediawidget/LoopingMediaText;->speedDp:I
+ METHOD <init>(Landroid/content/Context;)V insns 51
+ METHOD cancel()V insns 11
+ METHOD restart()V insns 133
+ METHOD lambda$restart$0$ru-cityray-mediawidget-LoopingMediaText(Landroid/animation/ValueAnimator;)V insns 16
+ METHOD onAttachedToWindow()V insns 7
+ METHOD onDetachedFromWindow()V insns 7
+ METHOD onDraw(Landroid/graphics/Canvas;)V insns 76
+ METHOD onSizeChanged(I,I,I,I)V insns 7
+ METHOD setSpeedDp(I)V insns 23
+ METHOD setText(Ljava/lang/CharSequence;)V insns 27
+ METHOD setTextColor(I)V insns 9
+ METHOD setTextSize(I)V insns 35
+Lru/cityray/mediawidget/MediaEngine;
+ FIELD Lru/cityray/mediawidget/MediaEngine;->instance:Lru/cityray/mediawidget/MediaEngine;
+ FIELD Lru/cityray/mediawidget/MediaEngine;->context:Landroid/content/Context;
+ FIELD Lru/cityray/mediawidget/MediaEngine;->debug:Lru/cityray/mediawidget/AppDiagnostics;
+ FIELD Lru/cityray/mediawidget/MediaEngine;->lastCommand:Ljava/lang/String;
+ FIELD Lru/cityray/mediawidget/MediaEngine;->listenerName:Landroid/content/ComponentName;
+ FIELD Lru/cityray/mediawidget/MediaEngine;->loggedOemState:Ljava/lang/String;
+ FIELD Lru/cityray/mediawidget/MediaEngine;->loggedPlaying:Ljava/lang/Boolean;
+ FIELD Lru/cityray/mediawidget/MediaEngine;->loggedSessions:I
+ FIELD Lru/cityray/mediawidget/MediaEngine;->loggedSource:Lru/cityray/mediawidget/OneOsMedia$Source;
+ FIELD Lru/cityray/mediawidget/MediaEngine;->main:Landroid/os/Handler;
+ FIELD Lru/cityray/mediawidget/MediaEngine;->mediaNotes:Ljava/util/Map;
+ FIELD Lru/cityray/mediawidget/MediaEngine;->monitoring:Z
+ FIELD Lru/cityray/mediawidget/MediaEngine;->nativeMedia:Lru/cityray/mediawidget/NativeMediaLink;
+ FIELD Lru/cityray/mediawidget/MediaEngine;->notificationListener:Lru/cityray/mediawidget/MediaListener;
+ FIELD Lru/cityray/mediawidget/MediaEngine;->notifications:Landroid/app/NotificationManager;
+ FIELD Lru/cityray/mediawidget/MediaEngine;->observer:Lru/cityray/mediawidget/MediaEngine$DiagnosticsObserver;
+ FIELD Lru/cityray/mediawidget/MediaEngine;->oneOs:Lru/cityray/mediawidget/OneOsMedia;
+ FIELD Lru/cityray/mediawidget/MediaEngine;->poll:Ljava/lang/Runnable;
+ FIELD Lru/cityray/mediawidget/MediaEngine;->power:Landroid/os/PowerManager;
+ FIELD Lru/cityray/mediawidget/MediaEngine;->renderedCard:Lru/cityray/mediawidget/MediaEngine$Card;
+ FIELD Lru/cityray/mediawidget/MediaEngine;->sessionAccess:Z
+ FIELD Lru/cityray/mediawidget/MediaEngine;->sessionListener:Landroid/media/session/MediaSessionManager$OnActiveSessionsChangedListener;
+ FIELD Lru/cityray/mediawidget/MediaEngine;->sessionListenerRegistered:Z
+ FIELD Lru/cityray/mediawidget/MediaEngine;->sessions:Landroid/media/session/MediaSessionManager;
+ FIELD Lru/cityray/mediawidget/MediaEngine;->sessionsRead:Z
+ FIELD Lru/cityray/mediawidget/MediaEngine;->watches:Ljava/util/Map;
+ FIELD Lru/cityray/mediawidget/MediaEngine;->widgetIds:[I
+ FIELD Lru/cityray/mediawidget/MediaEngine;->widgetManager:Landroid/appwidget/AppWidgetManager;
+ FIELD Lru/cityray/mediawidget/MediaEngine;->worker:Landroid/os/Handler;
+ METHOD $r8$lambda$eGD8eGpy_WCi_VvRH8x-GKpXnxo(Lru/cityray/mediawidget/MediaEngine;,Ljava/util/List;)V insns 4
+ METHOD <init>(Landroid/content/Context;)V insns 175
+ METHOD access$000(Landroid/media/session/PlaybackState;)Z insns 5
+ METHOD access$100(Lru/cityray/mediawidget/MediaEngine;)Landroid/os/Handler; insns 3
+ METHOD access$1000(Landroid/graphics/Bitmap;)Landroid/graphics/Bitmap; insns 5
+ METHOD access$1100(Lru/cityray/mediawidget/MediaEngine;)Landroid/content/Context; insns 3
+ METHOD access$200(Lru/cityray/mediawidget/MediaEngine;)Z insns 3
+ METHOD access$300(Lru/cityray/mediawidget/MediaEngine;,Z)V insns 4
+ METHOD access$400(Lru/cityray/mediawidget/MediaEngine;,Z)V insns 4
+ METHOD access$500(Lru/cityray/mediawidget/MediaEngine;,Ljava/lang/String;)Ljava/lang/String; insns 5
+ METHOD access$600(Ljava/lang/String;)Lru/cityray/mediawidget/OneOsMedia$Source; insns 5
+ METHOD access$700(Lru/cityray/mediawidget/MediaEngine;)Ljava/util/Map; insns 3
+ METHOD access$800([Ljava/lang/CharSequence;)Ljava/lang/String; insns 5
+ METHOD access$900(Lru/cityray/mediawidget/MediaEngine;,Landroid/media/MediaMetadata;)Landroid/graphics/Bitmap; insns 5
+ METHOD appLabel(Ljava/lang/String;)Ljava/lang/String; insns 27
+ METHOD chooseSession(Lru/cityray/mediawidget/OneOsMedia$Source;)Lru/cityray/mediawidget/MediaEngine$Session; insns 121
+ METHOD detectNative(Ljava/lang/String;)Lru/cityray/mediawidget/OneOsMedia$Source; insns 78
+ METHOD first([Ljava/lang/CharSequence;)Ljava/lang/String; insns 37
+ METHOD get(Landroid/content/Context;)Lru/cityray/mediawidget/MediaEngine; insns 25
+ METHOD isPlaying(Landroid/media/session/PlaybackState;)Z insns 22
+ METHOD lambda$listRadioFavorites$13(Lru/cityray/mediawidget/MediaEngine$StationsCallback;,Ljava/util/List;)V insns 4
+ METHOD lambda$notifyObserver$17(Lru/cityray/mediawidget/MediaEngine$DiagnosticsObserver;,Ljava/lang/String;)V insns 4
+ METHOD lambda$selectNativeSource$11(Ljava/util/function/Consumer;,Z)V insns 8
+ METHOD lambda$tuneRadio$15(Ljava/util/function/Consumer;,Z)V insns 8
+ METHOD notifyObserver(Lru/cityray/mediawidget/OneOsMedia$Reading;,Lru/cityray/mediawidget/MediaEngine$Card;)V insns 283
+ METHOD onSessionsChanged(Ljava/util/List;)V insns 17
+ METHOD readArtwork(Landroid/media/MediaMetadata;)Landroid/graphics/Bitmap; insns 209
+ METHOD readCard(Lru/cityray/mediawidget/OneOsMedia$Reading;)Lru/cityray/mediawidget/MediaEngine$Card; insns 272
+ METHOD readNotifications()V insns 116
+ METHOD refresh(Z)V insns 339
+ METHOD replaceSessions(Ljava/util/List;)V insns 171
+ METHOD screenEvents()Landroid/content/IntentFilter; insns 18
+ METHOD sendSystemKey(I)V insns 105
+ METHOD sendToSession(Lru/cityray/mediawidget/MediaEngine$Session;,I)V insns 197
+ METHOD small(Landroid/graphics/Bitmap;)Landroid/graphics/Bitmap; insns 47
+ METHOD stopSessions()V insns 48
+ METHOD syncSessions(Z)V insns 95
+ METHOD updateMonitoring(Z)V insns 102
+ METHOD currentCard()Lru/cityray/mediawidget/MediaEngine$Card; insns 3
+ METHOD lambda$listRadioFavorites$14$ru-cityray-mediawidget-MediaEngine(Lru/cityray/mediawidget/MediaEngine$StationsCallback;)V insns 61
+ METHOD lambda$listenerChanged$7$ru-cityray-mediawidget-MediaEngine(Z,Lru/cityray/mediawidget/MediaListener;)V insns 20
+ METHOD lambda$mediaNotificationChanged$8$ru-cityray-mediawidget-MediaEngine()V insns 12
+ METHOD lambda$new$0$ru-cityray-mediawidget-MediaEngine()V insns 5
+ METHOD lambda$new$1$ru-cityray-mediawidget-MediaEngine()V insns 9
+ METHOD lambda$new$2$ru-cityray-mediawidget-MediaEngine()V insns 11
+ METHOD lambda$new$3$ru-cityray-mediawidget-MediaEngine()V insns 9
+ METHOD lambda$new$4$ru-cityray-mediawidget-MediaEngine()V insns 11
+ METHOD lambda$selectNativeSource$10$ru-cityray-mediawidget-MediaEngine()V insns 5
+ METHOD lambda$selectNativeSource$12$ru-cityray-mediawidget-MediaEngine(Lru/cityray/mediawidget/OneOsMedia$Source;,Ljava/util/function/Consumer;)V insns 130
+ METHOD lambda$send$9$ru-cityray-mediawidget-MediaEngine(I,Ljava/lang/Runnable;)V insns 235
+ METHOD lambda$setObserver$6$ru-cityray-mediawidget-MediaEngine(Z,Lru/cityray/mediawidget/MediaEngine$DiagnosticsObserver;)V insns 17
+ METHOD lambda$tuneRadio$16$ru-cityray-mediawidget-MediaEngine(Lru/cityray/mediawidget/NativeMediaLink$Station;,Ljava/util/function/Consumer;)V insns 106
+ METHOD lambda$widgetsChanged$5$ru-cityray-mediawidget-MediaEngine(Ljava/lang/Runnable;)V insns 17
+ METHOD listRadioFavorites(Lru/cityray/mediawidget/MediaEngine$StationsCallback;)V insns 11
+ METHOD listenerChanged(Lru/cityray/mediawidget/MediaListener;,Z)V insns 11
+ METHOD mediaNotificationChanged()V insns 11
+ METHOD selectNativeSource(Lru/cityray/mediawidget/OneOsMedia$Source;,Ljava/util/function/Consumer;)V insns 11
+ METHOD send(I,Ljava/lang/Runnable;)V insns 11
+ METHOD setObserver(Lru/cityray/mediawidget/MediaEngine$DiagnosticsObserver;,Z)V insns 11
+ METHOD tuneRadio(Lru/cityray/mediawidget/NativeMediaLink$Station;,Ljava/util/function/Consumer;)V insns 11
+ METHOD widgetsChanged(Ljava/lang/Runnable;)V insns 11
+Lru/cityray/mediawidget/MediaListener;
+ METHOD <init>()V insns 4
+ METHOD isMedia(Landroid/app/Notification;)Z insns 30
+ METHOD onListenerConnected()V insns 20
+ METHOD onListenerDisconnected()V insns 20
+ METHOD onNotificationPosted(Landroid/service/notification/StatusBarNotification;)V insns 18
+ METHOD onNotificationRemoved(Landroid/service/notification/StatusBarNotification;)V insns 18
+Lru/cityray/mediawidget/MediaOverlayService;
+ FIELD Lru/cityray/mediawidget/MediaOverlayService;->running:Lru/cityray/mediawidget/MediaOverlayService;
+ FIELD Lru/cityray/mediawidget/MediaOverlayService;->downTime:J
+ FIELD Lru/cityray/mediawidget/MediaOverlayService;->dragged:Z
+ FIELD Lru/cityray/mediawidget/MediaOverlayService;->icon:Landroid/widget/ImageView;
+ FIELD Lru/cityray/mediawidget/MediaOverlayService;->lastCard:Lru/cityray/mediawidget/MediaEngine$Card;
+ FIELD Lru/cityray/mediawidget/MediaOverlayService;->main:Landroid/os/Handler;
+ FIELD Lru/cityray/mediawidget/MediaOverlayService;->params:Landroid/view/WindowManager$LayoutParams;
+ FIELD Lru/cityray/mediawidget/MediaOverlayService;->startTouchX:F
+ FIELD Lru/cityray/mediawidget/MediaOverlayService;->startTouchY:F
+ FIELD Lru/cityray/mediawidget/MediaOverlayService;->startX:I
+ FIELD Lru/cityray/mediawidget/MediaOverlayService;->startY:I
+ FIELD Lru/cityray/mediawidget/MediaOverlayService;->strip:Landroid/widget/LinearLayout;
+ FIELD Lru/cityray/mediawidget/MediaOverlayService;->text:Lru/cityray/mediawidget/LoopingMediaText;
+ FIELD Lru/cityray/mediawidget/MediaOverlayService;->windowManager:Landroid/view/WindowManager;
+ METHOD <init>()V insns 15
+ METHOD buildNotification()V insns 77
+ METHOD deliver(Lru/cityray/mediawidget/MediaEngine$Card;)V insns 15
+ METHOD dp(I)I insns 17
+ METHOD isRunning()Z insns 8
+ METHOD lambda$deliver$0(Lru/cityray/mediawidget/MediaOverlayService;,Lru/cityray/mediawidget/MediaEngine$Card;)V insns 8
+ METHOD showCard(Lru/cityray/mediawidget/MediaEngine$Card;)V insns 92
+ METHOD styleChanged(Landroid/content/Context;)V insns 18
+ METHOD toggle(Landroid/content/Context;,Z)V insns 28
+ METHOD applyStyle()V insns 396
+ METHOD lambda$onCreate$1$ru-cityray-mediawidget-MediaOverlayService(Landroid/view/View;,Landroid/view/MotionEvent;)Z insns 254
+ METHOD onBind(Landroid/content/Intent;)Landroid/os/IBinder; insns 2
+ METHOD onCreate()V insns 212
+ METHOD onDestroy()V insns 50
+ METHOD onStartCommand(Landroid/content/Intent;,I,I)I insns 22
+Lru/cityray/mediawidget/NativeMediaLink;
+ FIELD Lru/cityray/mediawidget/NativeMediaLink;->adapter:Ljava/lang/Object;
+ FIELD Lru/cityray/mediawidget/NativeMediaLink;->cachedCover:Landroid/graphics/Bitmap;
+ FIELD Lru/cityray/mediawidget/NativeMediaLink;->center:Ljava/lang/Object;
+ FIELD Lru/cityray/mediawidget/NativeMediaLink;->changed:Ljava/lang/Runnable;
+ FIELD Lru/cityray/mediawidget/NativeMediaLink;->context:Landroid/content/Context;
+ FIELD Lru/cityray/mediawidget/NativeMediaLink;->lastArtworkUri:Ljava/lang/String;
+ FIELD Lru/cityray/mediawidget/NativeMediaLink;->lastSource:Lru/cityray/mediawidget/OneOsMedia$Source;
+ FIELD Lru/cityray/mediawidget/NativeMediaLink;->lastTrack:Ljava/lang/String;
+ FIELD Lru/cityray/mediawidget/NativeMediaLink;->musicCallback:Ljava/lang/Object;
+ FIELD Lru/cityray/mediawidget/NativeMediaLink;->radio:Ljava/lang/Object;
+ FIELD Lru/cityray/mediawidget/NativeMediaLink;->radioCallback:Ljava/lang/Object;
+ FIELD Lru/cityray/mediawidget/NativeMediaLink;->status:Ljava/lang/String;
+ METHOD <init>(Landroid/content/Context;,Ljava/lang/Runnable;)V insns 26
+ METHOD accepted(Lru/cityray/mediawidget/NativeMediaLink$Call;,Z)Z insns 45
+ METHOD asInt(Ljava/lang/Object;,I)I insns 11
+ METHOD detach()V insns 50
+ METHOD fmFrequency(I)Ljava/lang/String; insns 47
+ METHOD get(Ljava/lang/Object;,Ljava/lang/String;,[Ljava/lang/Object;)Ljava/lang/Object; insns 13
+ METHOD installMusicCallback()V insns 94
+ METHOD installRadioCallback()V insns 73
+ METHOD invoke(Ljava/lang/Object;,Ljava/lang/String;,[Ljava/lang/Object;)Lru/cityray/mediawidget/NativeMediaLink$Call; insns 145
+ METHOD isAvailable(Ljava/lang/Object;)Z insns 23
+ METHOD matches(Ljava/lang/Object;,Lru/cityray/mediawidget/OneOsMedia$Source;)Z insns 88
+ METHOD openArtwork(Ljava/lang/String;)Landroid/graphics/Bitmap; insns 94
+ METHOD primitiveDefault(Ljava/lang/Class;)Ljava/lang/Object; insns 53
+ METHOD prop(Ljava/lang/Object;,Ljava/lang/String;,Ljava/lang/String;)Ljava/lang/Object; insns 28
+ METHOD scale(Landroid/graphics/Bitmap;)Landroid/graphics/Bitmap; insns 54
+ METHOD text(Ljava/lang/Object;)Ljava/lang/String; insns 31
+ METHOD attach(Ljava/lang/Object;)V insns 120
+ METHOD canCommand(Lru/cityray/mediawidget/OneOsMedia$Source;)Z insns 52
+ METHOD command(Lru/cityray/mediawidget/OneOsMedia$Source;,I,Z)Z insns 142
+ METHOD enrich(Lru/cityray/mediawidget/OneOsMedia$Reading;)Lru/cityray/mediawidget/OneOsMedia$Reading; insns 522
+ METHOD lambda$installMusicCallback$0$ru-cityray-mediawidget-NativeMediaLink(Ljava/lang/Object;,Ljava/lang/reflect/Method;,[Ljava/lang/Object;)Ljava/lang/Object; insns 79
+ METHOD lambda$installRadioCallback$1$ru-cityray-mediawidget-NativeMediaLink(Landroid/os/Binder;,Ljava/lang/Object;,Ljava/lang/reflect/Method;,[Ljava/lang/Object;)Ljava/lang/Object; insns 88
+ METHOD radioFavorites()Ljava/util/List; insns 140
+ METHOD reset()V insns 17
+ METHOD selectSource(Lru/cityray/mediawidget/OneOsMedia$Source;)Z insns 130
+ METHOD status()Ljava/lang/String; insns 3
+ METHOD tuneFavorite(Lru/cityray/mediawidget/NativeMediaLink$Station;)Z insns 107
+Lru/cityray/mediawidget/OneOsMedia;
+ FIELD Lru/cityray/mediawidget/OneOsMedia;->API:Ljava/lang/String;
+ FIELD Lru/cityray/mediawidget/OneOsMedia;->AUDIO_SOURCE:Ljava/lang/String;
+ FIELD Lru/cityray/mediawidget/OneOsMedia;->DIM:Ljava/lang/String;
+ FIELD Lru/cityray/mediawidget/OneOsMedia;->ECARX_GETTERS:[Ljava/lang/String;
+ FIELD Lru/cityray/mediawidget/OneOsMedia;->ONE_OS_GETTERS:[Ljava/lang/String;
+ FIELD Lru/cityray/mediawidget/OneOsMedia;->SOURCE_LISTENER:Ljava/lang/String;
+ FIELD Lru/cityray/mediawidget/OneOsMedia;->oneOsLoader:Ljava/lang/ClassLoader;
+ FIELD Lru/cityray/mediawidget/OneOsMedia;->apiInstance:Ljava/lang/Object;
+ FIELD Lru/cityray/mediawidget/OneOsMedia;->context:Landroid/content/Context;
+ FIELD Lru/cityray/mediawidget/OneOsMedia;->ecarx:Ljava/lang/Object;
+ FIELD Lru/cityray/mediawidget/OneOsMedia;->ecarxStatus:Ljava/lang/String;
+ FIELD Lru/cityray/mediawidget/OneOsMedia;->listener:Ljava/lang/Object;
+ FIELD Lru/cityray/mediawidget/OneOsMedia;->manager:Ljava/lang/Object;
+ FIELD Lru/cityray/mediawidget/OneOsMedia;->musicManager:Ljava/lang/Object;
+ FIELD Lru/cityray/mediawidget/OneOsMedia;->nativeProbe:Ljava/lang/String;
+ FIELD Lru/cityray/mediawidget/OneOsMedia;->nextConnect:J
+ FIELD Lru/cityray/mediawidget/OneOsMedia;->onSourceChanged:Ljava/lang/Runnable;
+ FIELD Lru/cityray/mediawidget/OneOsMedia;->oneOsStatus:Ljava/lang/String;
+ FIELD Lru/cityray/mediawidget/OneOsMedia;->removeListener:Ljava/lang/reflect/Method;
+ METHOD <clinit>()V insns 38
+ METHOD <init>(Landroid/content/Context;,Ljava/lang/Runnable;)V insns 16
+ METHOD asText(Ljava/lang/Object;)Ljava/lang/String; insns 16
+ METHOD call(Ljava/lang/Object;,Ljava/lang/String;)Ljava/lang/Object; insns 23
+ METHOD callWithSource(Ljava/lang/Object;,Ljava/lang/String;,Ljava/lang/Object;)Ljava/lang/Object; insns 131
+ METHOD connect()V insns 153
+ METHOD disconnectManager()V insns 29
+ METHOD first(Ljava/lang/Object;,[Ljava/lang/String;)Ljava/lang/Object; insns 18
+ METHOD oneOsClass(Ljava/lang/String;)Ljava/lang/Class; insns 16
+ METHOD problem(Ljava/lang/Throwable;)Ljava/lang/String; insns 37
+ METHOD radioDetails(Ljava/lang/Object;,Z)Ljava/lang/String; insns 101
+ METHOD readSource(Ljava/lang/Object;,Z,[Ljava/lang/String;)Lru/cityray/mediawidget/OneOsMedia$Source; insns 25
+ METHOD resolveOneOsApi()Ljava/lang/Class; insns 52
+ METHOD sourceByName(Ljava/lang/String;)Lru/cityray/mediawidget/OneOsMedia$Source; insns 147
+ METHOD sourceFrom(Ljava/lang/Object;,Z)Lru/cityray/mediawidget/OneOsMedia$Source; insns 203
+ METHOD subscribe()V insns 80
+ METHOD lambda$subscribe$0$ru-cityray-mediawidget-OneOsMedia(Ljava/lang/Object;,Ljava/lang/reflect/Method;,[Ljava/lang/Object;)Ljava/lang/Object; insns 112
+ METHOD mediaCenter()Ljava/lang/Object; insns 3
+ METHOD read()Lru/cityray/mediawidget/OneOsMedia$Reading; insns 569
+ METHOD reset()V insns 15

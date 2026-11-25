@@ -1,0 +1,19 @@
+Java syntax OK: 11 files
+Kotlin syntax OK: 38 files
+PASS: 23 checks (whitelist evidence, HTTP classification and position bounds)
+PASS: off by default: no media thread
+PASS: active Android session preferred over paused session
+PASS: session manager and both controller subscriptions
+PASS: OEM source, music, radio subscriptions
+PASS: FM data takes precedence over Android session
+PASS: USB title from original NativeMediaLink
+PASS: Bluetooth fallback via original ECarX source mapping
+PASS: matching notification fallback
+PASS: all Android session callbacks removed
+PASS: all original OEM subscriptions removed
+PASS: worker stopped and listener disabled
+PASS: no late reads, including fallback poll, after disable
+PASS: rapid off/on/off/on leaves one active engine
+PASS: final cleanup after rapid toggling
+PASS: 14 simulated lifecycle/selection checks
+Android APK compilation / device tests: NOT RUN (SDK/Gradle unavailable).

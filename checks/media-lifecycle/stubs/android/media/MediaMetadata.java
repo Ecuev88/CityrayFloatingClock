@@ -1,0 +1,1 @@
+package android.media; public record MediaMetadata(String title,String artist){public static final String METADATA_KEY_TITLE="title",METADATA_KEY_DISPLAY_TITLE="display",METADATA_KEY_ARTIST="artist",METADATA_KEY_DISPLAY_SUBTITLE="subtitle",METADATA_KEY_ALBUM_ARTIST="albumartist";public String getString(String k){return k.equals("title")?title:k.equals("artist")?artist:null;}}

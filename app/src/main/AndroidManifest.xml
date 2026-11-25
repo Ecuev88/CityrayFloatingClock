@@ -1,0 +1,102 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.BLUETOOTH" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" />
+
+    <uses-permission android:name="geely.oneos.permission.SERVICE" />
+
+    <queries>
+        <package android:name="com.geely.settings" />
+        <package android:name="com.geely.service.oneosapi" />
+        <package android:name="com.geely.mediacenterservice" />
+        <package android:name="com.geely.mediawidget" />
+        <package android:name="com.tencent.wecarflow" />
+        <package android:name="com.autolink.carplay.app" />
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+    </queries>
+
+    <application
+        android:name=".ClockApplication"
+        android:allowBackup="true"
+        android:label="Cityray Floating Clock"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:theme="@android:style/Theme.Material.Light.NoActionBar"
+        android:usesCleartextTraffic="false">
+
+        <activity
+            android:name=".MainActivity"
+            android:excludeFromRecents="true"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <activity
+            android:name=".ScreenContrastRestoreActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:taskAffinity="ru.ecuev.cityrayfloatingclock.capture_restore"
+            android:theme="@style/ScreenContrastRestoreTheme" />
+
+        <activity
+            android:name=".WidgetJournalActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:taskAffinity="ru.ecuev.cityrayfloatingclock.widget_journal"
+            android:theme="@style/WidgetJournalTheme" />
+
+        <receiver
+            android:name=".ClockWidgetProvider"
+            android:label="@string/clock_widget_label"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/clock_widget" />
+        </receiver>
+
+        <service
+            android:name=".OverlayService"
+            android:foregroundServiceType="mediaProjection|location"
+            android:stopWithTask="false"
+            android:exported="false" />
+
+
+        <service android:name=".ClockMediaListener"
+            android:enabled="false"
+            android:label="Cityray Floating Clock"
+            android:exported="false"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+
+        <service android:name=".JournalMonitor" android:exported="false" android:stopWithTask="false" />
+
+        <receiver
+            android:name=".BootReceiver"
+            android:enabled="true"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+    </application>
+</manifest>

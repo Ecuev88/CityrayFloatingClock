@@ -1,0 +1,1 @@
+package android.os; public class HandlerThread { private final Looper loop=new Looper(); public static int live; public HandlerThread(String name,int p){} public void start(){live++;} public Looper getLooper(){return loop;} public boolean quitSafely(){if(!loop.stopped){loop.stopped=true;live--;}return true;} }

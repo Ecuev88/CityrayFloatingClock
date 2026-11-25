@@ -1,0 +1,220 @@
+Lru/cityray/mediawidget/LoopingMediaText;-><init>(Landroid/content/Context;)V regs 4 ins 2
+  0: 2070 00fe 0032 Landroid/view/View;-><init>(Landroid/content/Context;)V
+  3: 0322 003d Landroid/graphics/Paint;
+  5: 0013 0081 
+  7: 2070 00a1 0003 Landroid/graphics/Paint;-><init>(I)V
+ 10: 235b 0082 Lru/cityray/mediawidget/LoopingMediaText;->paint:Landroid/graphics/Paint;
+ 12: 001a 0000 ''
+ 14: 205b 0080 Lru/cityray/mediawidget/LoopingMediaText;->line:Ljava/lang/String;
+ 16: 0013 002d 
+ 18: 2059 0083 Lru/cityray/mediawidget/LoopingMediaText;->speedDp:I
+ 20: f012 
+ 21: 206e 00a5 0003 Landroid/graphics/Paint;->setColor(I)V
+ 24: 001a 067a 'sans-serif-medium'
+ 26: 0112 
+ 27: 2071 00b5 0010 Landroid/graphics/Typeface;->create(Ljava/lang/String;,I)Landroid/graphics/Typeface;
+ 30: 000c 
+ 31: 206e 00ae 0003 Landroid/graphics/Paint;->setTypeface(Landroid/graphics/Typeface;)Landroid/graphics/Typeface;
+ 34: 106e 02ab 0002 Lru/cityray/mediawidget/LoopingMediaText;->getResources()Landroid/content/res/Resources;
+ 37: 020c 
+ 38: 106e 007e 0002 Landroid/content/res/Resources;->getDisplayMetrics()Landroid/util/DisplayMetrics;
+ 41: 020c 
+ 42: 2252 001d Landroid/util/DisplayMetrics;->scaledDensity:F
+ 44: 0015 4160 
+ 46: 02c8 
+ 47: 206e 00ad 0023 Landroid/graphics/Paint;->setTextSize(F)V
+ 50: 000e 
+Lru/cityray/mediawidget/LoopingMediaText;->cancel()V regs 2 ins 1
+  0: 1054 007f Lru/cityray/mediawidget/LoopingMediaText;->animator:Landroid/animation/ValueAnimator;
+  2: 0038 0008 
+  4: 106e 0001 0000 Landroid/animation/ValueAnimator;->cancel()V
+  7: 0012 
+  8: 105b 007f Lru/cityray/mediawidget/LoopingMediaText;->animator:Landroid/animation/ValueAnimator;
+ 10: 000e 
+Lru/cityray/mediawidget/LoopingMediaText;->restart()V regs 7 ins 1
+  0: 1070 02a9 0006 Lru/cityray/mediawidget/LoopingMediaText;->cancel()V
+  3: 0012 
+  4: 6059 0081 Lru/cityray/mediawidget/LoopingMediaText;->offset:F
+  6: 106e 02ac 0006 Lru/cityray/mediawidget/LoopingMediaText;->getWidth()I
+  9: 010a 
+ 10: 013d 007a 
+ 12: 6154 0080 Lru/cityray/mediawidget/LoopingMediaText;->line:Ljava/lang/String;
+ 14: 106e 01be 0001 Ljava/lang/String;->isEmpty()Z
+ 17: 010a 
+ 18: 0139 0072 
+ 20: 106e 02ae 0006 Lru/cityray/mediawidget/LoopingMediaText;->isAttachedToWindow()Z
+ 23: 010a 
+ 24: 0139 0003 
+ 26: 6a28 
+ 27: 6154 0082 Lru/cityray/mediawidget/LoopingMediaText;->paint:Landroid/graphics/Paint;
+ 29: 6254 0080 Lru/cityray/mediawidget/LoopingMediaText;->line:Ljava/lang/String;
+ 31: 206e 00a4 0021 Landroid/graphics/Paint;->measureText(Ljava/lang/String;)F
+ 34: 010a 
+ 35: 106e 02ac 0006 Lru/cityray/mediawidget/LoopingMediaText;->getWidth()I
+ 38: 020a 
+ 39: 2282 
+ 40: 022e 0201 
+ 42: 023c 0006 
+ 44: 106e 02ad 0006 Lru/cityray/mediawidget/LoopingMediaText;->invalidate()V
+ 47: 000e 
+ 48: 106e 02ac 0006 Lru/cityray/mediawidget/LoopingMediaText;->getWidth()I
+ 51: 020a 
+ 52: 2282 
+ 53: 21c6 
+ 54: 6252 0083 Lru/cityray/mediawidget/LoopingMediaText;->speedDp:I
+ 56: 2282 
+ 57: 106e 02ab 0006 Lru/cityray/mediawidget/LoopingMediaText;->getResources()Landroid/content/res/Resources;
+ 60: 030c 
+ 61: 106e 007e 0003 Landroid/content/res/Resources;->getDisplayMetrics()Landroid/util/DisplayMetrics;
+ 64: 030c 
+ 65: 3352 001c Landroid/util/DisplayMetrics;->density:F
+ 67: 32c8 
+ 68: 0315 447a 
+ 70: 13c8 
+ 71: 23c9 
+ 72: 1071 01ae 0003 Ljava/lang/Math;->round(F)I
+ 75: 020a 
+ 76: 2281 
+ 77: 0416 05dc 
+ 79: 4071 01aa 3254 Ljava/lang/Math;->max(J,J)J
+ 82: 020b 
+ 83: 2412 
+ 84: 4423 0178 [F
+ 86: 0512 
+ 87: 004b 0504 
+ 89: 1012 
+ 90: 014b 0004 
+ 92: 1071 0003 0004 Landroid/animation/ValueAnimator;->ofFloat([F)Landroid/animation/ValueAnimator;
+ 95: 000c 
+ 96: 605b 007f Lru/cityray/mediawidget/LoopingMediaText;->animator:Landroid/animation/ValueAnimator;
+ 98: 306e 0004 0320 Landroid/animation/ValueAnimator;->setDuration(J)Landroid/animation/ValueAnimator;
+101: 6054 007f Lru/cityray/mediawidget/LoopingMediaText;->animator:Landroid/animation/ValueAnimator;
+103: f112 
+104: 206e 0006 0010 Landroid/animation/ValueAnimator;->setRepeatCount(I)V
+107: 6054 007f Lru/cityray/mediawidget/LoopingMediaText;->animator:Landroid/animation/ValueAnimator;
+109: 0122 0073 Landroid/view/animation/LinearInterpolator;
+111: 1070 0111 0001 Landroid/view/animation/LinearInterpolator;-><init>()V
+114: 206e 0005 0010 Landroid/animation/ValueAnimator;->setInterpolator(Landroid/animation/TimeInterpolator;)V
+117: 6054 007f Lru/cityray/mediawidget/LoopingMediaText;->animator:Landroid/animation/ValueAnimator;
+119: 0122 00f5 Lru/cityray/mediawidget/LoopingMediaText$$ExternalSyntheticLambda0;
+121: 2070 02a6 0061 Lru/cityray/mediawidget/LoopingMediaText$$ExternalSyntheticLambda0;-><init>(Lru/cityray/mediawidget/LoopingMediaText;)V
+124: 206e 0000 0010 Landroid/animation/ValueAnimator;->addUpdateListener(Landroid/animation/ValueAnimator$AnimatorUpdateListener;)V
+127: 6654 007f Lru/cityray/mediawidget/LoopingMediaText;->animator:Landroid/animation/ValueAnimator;
+129: 106e 0007 0006 Landroid/animation/ValueAnimator;->start()V
+132: 000e 
+Lru/cityray/mediawidget/LoopingMediaText;->lambda$restart$0$ru-cityray-mediawidget-LoopingMediaText(Landroid/animation/ValueAnimator;)V regs 2 ins 2
+  0: 106e 0002 0001 Landroid/animation/ValueAnimator;->getAnimatedValue()Ljava/lang/Object;
+  3: 010c 
+  4: 011f 00a1 Ljava/lang/Float;
+  6: 106e 01a0 0001 Ljava/lang/Float;->floatValue()F
+  9: 010a 
+ 10: 0159 0081 Lru/cityray/mediawidget/LoopingMediaText;->offset:F
+ 12: 106e 02ad 0000 Lru/cityray/mediawidget/LoopingMediaText;->invalidate()V
+ 15: 000e 
+Lru/cityray/mediawidget/LoopingMediaText;->onAttachedToWindow()V regs 1 ins 1
+  0: 106f 00ff 0000 Landroid/view/View;->onAttachedToWindow()V
+  3: 1070 02b4 0000 Lru/cityray/mediawidget/LoopingMediaText;->restart()V
+  6: 000e 
+Lru/cityray/mediawidget/LoopingMediaText;->onDetachedFromWindow()V regs 1 ins 1
+  0: 1070 02a9 0000 Lru/cityray/mediawidget/LoopingMediaText;->cancel()V
+  3: 106f 0100 0000 Landroid/view/View;->onDetachedFromWindow()V
+  6: 000e 
+Lru/cityray/mediawidget/LoopingMediaText;->onDraw(Landroid/graphics/Canvas;)V regs 7 ins 2
+  0: 206f 0101 0065 Landroid/view/View;->onDraw(Landroid/graphics/Canvas;)V
+  3: 5054 0080 Lru/cityray/mediawidget/LoopingMediaText;->line:Ljava/lang/String;
+  5: 106e 01be 0000 Ljava/lang/String;->isEmpty()Z
+  8: 000a 
+  9: 0038 0003 
+ 11: 000e 
+ 12: 5054 0082 Lru/cityray/mediawidget/LoopingMediaText;->paint:Landroid/graphics/Paint;
+ 14: 106e 00a2 0000 Landroid/graphics/Paint;->getFontMetrics()Landroid/graphics/Paint$FontMetrics;
+ 17: 000c 
+ 18: 106e 02aa 0005 Lru/cityray/mediawidget/LoopingMediaText;->getHeight()I
+ 21: 010a 
+ 22: 1182 
+ 23: 0252 000e Landroid/graphics/Paint$FontMetrics;->ascent:F
+ 25: 0052 000f Landroid/graphics/Paint$FontMetrics;->descent:F
+ 27: 02c6 
+ 28: 21c7 
+ 29: 0015 4000 
+ 31: 01c9 
+ 32: 5054 0082 Lru/cityray/mediawidget/LoopingMediaText;->paint:Landroid/graphics/Paint;
+ 34: 5254 0080 Lru/cityray/mediawidget/LoopingMediaText;->line:Ljava/lang/String;
+ 36: 206e 00a4 0020 Landroid/graphics/Paint;->measureText(Ljava/lang/String;)F
+ 39: 000a 
+ 40: 5254 0080 Lru/cityray/mediawidget/LoopingMediaText;->line:Ljava/lang/String;
+ 42: 5352 0081 Lru/cityray/mediawidget/LoopingMediaText;->offset:F
+ 44: 337f 
+ 45: 5454 0082 Lru/cityray/mediawidget/LoopingMediaText;->paint:Landroid/graphics/Paint;
+ 47: 546e 0092 1326 Landroid/graphics/Canvas;->drawText(Ljava/lang/String;,F,F,Landroid/graphics/Paint;)V
+ 50: 106e 02ac 0005 Lru/cityray/mediawidget/LoopingMediaText;->getWidth()I
+ 53: 020a 
+ 54: 2282 
+ 55: 022d 0200 
+ 57: 023d 0012 
+ 59: 106e 02ac 0005 Lru/cityray/mediawidget/LoopingMediaText;->getWidth()I
+ 62: 020a 
+ 63: 2282 
+ 64: 20c6 
+ 65: 5254 0080 Lru/cityray/mediawidget/LoopingMediaText;->line:Ljava/lang/String;
+ 67: 5352 0081 Lru/cityray/mediawidget/LoopingMediaText;->offset:F
+ 69: 30c7 
+ 70: 5554 0082 Lru/cityray/mediawidget/LoopingMediaText;->paint:Landroid/graphics/Paint;
+ 72: 556e 0092 1026 Landroid/graphics/Canvas;->drawText(Ljava/lang/String;,F,F,Landroid/graphics/Paint;)V
+ 75: 000e 
+Lru/cityray/mediawidget/LoopingMediaText;->onSizeChanged(I,I,I,I)V regs 5 ins 5
+  0: 546f 0102 3210 Landroid/view/View;->onSizeChanged(I,I,I,I)V
+  3: 1070 02b4 0000 Lru/cityray/mediawidget/LoopingMediaText;->restart()V
+  6: 000e 
+Lru/cityray/mediawidget/LoopingMediaText;->setSpeedDp(I)V regs 3 ins 2
+  0: 1052 0083 Lru/cityray/mediawidget/LoopingMediaText;->speedDp:I
+  2: 2033 0003 
+  4: 000e 
+  5: 0013 0082 
+  7: 2071 01ac 0020 Ljava/lang/Math;->min(I,I)I
+ 10: 020a 
+ 11: 0013 000f 
+ 13: 2071 01a9 0020 Ljava/lang/Math;->max(I,I)I
+ 16: 020a 
+ 17: 1259 0083 Lru/cityray/mediawidget/LoopingMediaText;->speedDp:I
+ 19: 1070 02b4 0001 Lru/cityray/mediawidget/LoopingMediaText;->restart()V
+ 22: 000e 
+Lru/cityray/mediawidget/LoopingMediaText;->setText(Ljava/lang/CharSequence;)V regs 3 ins 2
+  0: 0239 0005 
+  2: 021a 0000 ''
+  4: 0528 
+  5: 106e 01b4 0002 Ljava/lang/Object;->toString()Ljava/lang/String;
+  8: 020c 
+  9: 1054 0080 Lru/cityray/mediawidget/LoopingMediaText;->line:Ljava/lang/String;
+ 11: 206e 01b9 0002 Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+ 14: 000a 
+ 15: 0038 0003 
+ 17: 000e 
+ 18: 125b 0080 Lru/cityray/mediawidget/LoopingMediaText;->line:Ljava/lang/String;
+ 20: 1070 02b4 0001 Lru/cityray/mediawidget/LoopingMediaText;->restart()V
+ 23: 106e 02ad 0001 Lru/cityray/mediawidget/LoopingMediaText;->invalidate()V
+ 26: 000e 
+Lru/cityray/mediawidget/LoopingMediaText;->setTextColor(I)V regs 3 ins 2
+  0: 1054 0082 Lru/cityray/mediawidget/LoopingMediaText;->paint:Landroid/graphics/Paint;
+  2: 206e 00a5 0020 Landroid/graphics/Paint;->setColor(I)V
+  5: 106e 02ad 0001 Lru/cityray/mediawidget/LoopingMediaText;->invalidate()V
+  8: 000e 
+Lru/cityray/mediawidget/LoopingMediaText;->setTextSize(I)V regs 3 ins 2
+  0: 2282 
+  1: 106e 02ab 0001 Lru/cityray/mediawidget/LoopingMediaText;->getResources()Landroid/content/res/Resources;
+  4: 000c 
+  5: 106e 007e 0000 Landroid/content/res/Resources;->getDisplayMetrics()Landroid/util/DisplayMetrics;
+  8: 000c 
+  9: 0052 001d Landroid/util/DisplayMetrics;->scaledDensity:F
+ 11: 02c8 
+ 12: 1054 0082 Lru/cityray/mediawidget/LoopingMediaText;->paint:Landroid/graphics/Paint;
+ 14: 106e 00a3 0000 Landroid/graphics/Paint;->getTextSize()F
+ 17: 000a 
+ 18: 002d 0200 
+ 20: 0039 0003 
+ 22: 000e 
+ 23: 1054 0082 Lru/cityray/mediawidget/LoopingMediaText;->paint:Landroid/graphics/Paint;
+ 25: 206e 00ad 0020 Landroid/graphics/Paint;->setTextSize(F)V
+ 28: 1070 02b4 0001 Lru/cityray/mediawidget/LoopingMediaText;->restart()V
+ 31: 106e 02ad 0001 Lru/cityray/mediawidget/LoopingMediaText;->invalidate()V
+ 34: 000e 

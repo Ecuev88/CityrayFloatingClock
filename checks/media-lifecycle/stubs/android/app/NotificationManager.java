@@ -1,0 +1,1 @@
+package android.app; import android.content.ComponentName; public class NotificationManager {public boolean granted=true;public boolean isNotificationListenerAccessGranted(ComponentName n){return granted;}}

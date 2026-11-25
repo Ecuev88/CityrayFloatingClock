@@ -1,0 +1,1 @@
+package android.service.notification; import android.app.Notification; public record StatusBarNotification(Notification notification,String pkg,long time,String key){public Notification getNotification(){return notification;}public String getPackageName(){return pkg;}public long getPostTime(){return time;}public String getKey(){return key;}}
