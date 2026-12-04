@@ -17,7 +17,7 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Gradle build failed.' }
     $unsigned = 'app\build\outputs\apk\release\app-release-unsigned.apk'
     if (-not (Test-Path $unsigned)) { throw 'Unsigned release APK missing.' }
-    $out = 'CityrayFloatingClock-1.2-ecuev.apk'
+    $out = 'CityrayFloatingClock-1.2.7-ecuev.apk'
     & $signer sign --ks $ks --ks-type PKCS12 --ks-key-alias ecuev-android --v4-signing-enabled false --out $out $unsigned
     if ($LASTEXITCODE -ne 0) { throw 'Signing failed.' }
     $verified = & $signer verify --min-sdk-version 30 --max-sdk-version 30 --print-certs $out

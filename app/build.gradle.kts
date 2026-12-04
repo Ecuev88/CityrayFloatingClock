@@ -4,6 +4,7 @@ plugins {
 }
 
 android {
+    lint { disable.add("ExpiredTargetSdkVersion") }
     namespace = "ru.ecuev.cityrayfloatingclock"
     compileSdk = 35
 
@@ -11,8 +12,8 @@ android {
         applicationId = "ru.ecuev.cityrayfloatingclock"
         minSdk = 23
         targetSdk = 28
-        versionCode = 38
-        versionName = "1.2"
+        versionCode = 45
+        versionName = "1.2.7"
     }
 
     compileOptions {
@@ -23,3 +24,5 @@ android {
         jvmTarget = "17"
     }
 }
+
+dependencies { testImplementation("junit:junit:4.13.2") }

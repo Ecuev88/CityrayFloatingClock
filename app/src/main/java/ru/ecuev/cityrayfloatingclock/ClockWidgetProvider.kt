@@ -67,14 +67,14 @@ internal object ClockWidgets {
         private val displayed = mutableMapOf<Int, Frame>()
         private var styleRevision = 0L
         private val draw = Runnable { update() }
-        private val clockKeys = setOf("font", "opacity", "shadowColor", "shadowRadius", "shadowX", "shadowY",
+        private val clockKeys = setOf("font", "opacity", "shadowColor", "shadowRadius", SHADOW_WIDTH, "shadowX", "shadowY",
             JournalStore.ENABLED_KEY, ClockWidgetSettings.SHOW_DATE, ClockWidgetSettings.DATE_POSITION,
             ClockWidgetSettings.TIME_SIZE, ClockWidgetSettings.DATE_SIZE, ClockWidgetSettings.TEXT_COLOR)
         private val journalKeys = setOf("reminders", "engineAccumulated", "engineTimerLimit",
             "engineTimerBaseline", "baselineHoursMs", "baselineAccumulated")
         private val mileageKeys = setOf("calibrated", "totalKm", "reviewRequired", "reviewReason")
         private val styleChanges = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-            if (key == null || key in clockKeys || key.startsWith("journalIndicator.")) request(invalidate = true)
+            if (key == null || key in clockKeys || key.startsWith("journalIndicator.") || key.startsWith(ElementShadow.WIDGET)) request(invalidate = true)
         }
         private val journalChanges = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
             if (key == null || key == "reminders") reminders = JournalStore.reminders(context)

@@ -39,6 +39,8 @@ class OverlayService : Service() {
         internal var onDisplayStateChanged: (() -> Unit)? = null
         internal var displayVisibility = OverlayVisibility.CLOCK_AND_INDICATORS
             private set
+        internal var displayHiddenMask = 0
+            private set
         internal var indicatorsVisible = false
             private set
         internal var indicatorStates: Map<Indicator, SignalState> = emptyMap()
@@ -76,12 +78,17 @@ class OverlayService : Service() {
     private var mediaStrip: MediaStrip? = null
     private var mediaEngine: ClockMediaEngine? = null
     private var lastMediaFailureAt = -60_000L
-    private val whitelistMonitor = WhitelistMonitor(this) { suspected ->
-        signalIcons[Indicator.WIFI]?.setWhitelistSuspected(suspected)
+    private val whitelistMonitor = WhitelistMonitor(this) { status, _ ->
+        val connected = indicatorStates[Indicator.WIFI] == SignalState.CONNECTED &&
+            WifiAssociation.read(this) == SignalState.CONNECTED
+        signalIcons[Indicator.WIFI]?.setNetworkStatus(status.takeIf { connected }, false)
     }
     private var preferences: SharedPreferences? = null
+    private var ruleCache: Map<String, Int>? = null
+    private var hiddenMask = 0
     private val featureChanges = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-        if (key == MediaStripSettings.ENABLED || key == WhitelistMonitor.ENABLED || key == Indicator.WIFI.visibilityKey) {
+        if (key == null || key == AppVisibilityRules.KEY || key == AppVisibilityRules.LEGACY) ruleCache = null
+        if (key == MediaStripSettings.ENABLED || key == WhitelistMonitor.ENABLED || key == WhitelistMode.KEY || key == Indicator.WIFI.visibilityKey) {
             if (clockWindowReady) {
                 syncMediaStrip()
                 syncWhitelistMonitor()
@@ -114,7 +121,7 @@ class OverlayService : Service() {
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 DiagnosticLog.record(this, "contrast", "auto_restore_requested")
             } catch (error: RuntimeException) {
-                DiagnosticLog.record(this, "contrast", "auto_restore_launch_failed", error.javaClass.simpleName)
+                DiagnosticLog.error(this, "contrast", "auto_restore_launch_failed", error)
             }
         }
     }
@@ -125,6 +132,7 @@ class OverlayService : Service() {
     private val indicatorMonitor by lazy {
         IndicatorMonitor(this) { states ->
             indicatorStates = states
+            syncWhitelistMonitor()
             updateIndicators()
             onIndicatorStatesChanged?.invoke()
         }
@@ -146,7 +154,7 @@ class OverlayService : Service() {
                 }
                 capture.update(view, screenSize)
             } catch (error: RuntimeException) {
-                DiagnosticLog.record(this@OverlayService, "contrast", "update_failed", error.javaClass.simpleName)
+                DiagnosticLog.error(this@OverlayService, "contrast", "update_failed", error)
                 android.util.Log.w("CityrayContrast", "Cannot update screen capture", error)
                 stopScreenContrast()
             }
@@ -175,6 +183,8 @@ class OverlayService : Service() {
                 refreshIndicators()
             }
             if (intent?.action == Intent.ACTION_USER_PRESENT) {
+                DiagnosticLog.record(this@OverlayService, "overlay", "user_present")
+                refreshIndicators(retryGps = true)
                 syncMediaStrip()
                 syncWhitelistMonitor()
                 scheduleContrastRestore()
@@ -247,6 +257,7 @@ class OverlayService : Service() {
         isActive = true
     }
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        DiagnosticLog.record(this, "overlay", "start_command", "action="+(intent?.action ?: "restart")+" flags="+flags+" id="+startId)
         if (intent?.action == ACTION_HIDE) { stopSelf(); return START_NOT_STICKY }
         if (!Prefs.boolean(this, "overlayEnabled", true) || !Settings.canDrawOverlays(this)) {
             stopSelf(); return START_NOT_STICKY
@@ -337,7 +348,7 @@ class OverlayService : Service() {
         } catch (error: RuntimeException) {
             projection?.stop()
             setForegroundType()
-            DiagnosticLog.record(this, "contrast", "start_failed", error.javaClass.simpleName)
+            DiagnosticLog.error(this, "contrast", "start_failed", error)
             android.util.Log.w("CityrayContrast", "Cannot start screen capture", error)
             onScreenContrastChanged?.invoke()
         }
@@ -365,6 +376,7 @@ class OverlayService : Service() {
         screenLuminance = luminance
         screenDarkText = next
         if (next != previous) {
+            DiagnosticLog.record(this, "contrast", "polarity_changed", "darkText="+next+" luminance="+luminance)
             applyColors()
             screenContrast?.invalidateMask()
             onScreenContrastChanged?.invoke()
@@ -467,7 +479,7 @@ class OverlayService : Service() {
             handler.removeCallbacks(tick)
             handler.post(tick)
         } catch (error: Exception) {
-            DiagnosticLog.record(this, "overlay", "attach_failed", error.javaClass.simpleName)
+            DiagnosticLog.error(this, "overlay", "attach_failed", error)
             removeOverlayWindows()
             stopSelf()
         }
@@ -664,7 +676,7 @@ class OverlayService : Service() {
             }
         } catch (error: RuntimeException) {
             removeTapStrip(anchor)
-            DiagnosticLog.record(this, "overlay", "tap_strip_failed", error.javaClass.simpleName)
+            DiagnosticLog.error(this, "overlay", "tap_strip_failed", error)
         }
     }
 
@@ -691,27 +703,19 @@ class OverlayService : Service() {
         val font = ClockFonts.typeface(this)
         val timeSize = Prefs.integer(this, "timeSize", 42).toFloat()
         val dateSize = Prefs.integer(this, "dateSize", 18).toFloat()
-        time?.apply {
-            textSize = timeSize; typeface = font
-            val dateGap = if (Prefs.boolean(this@OverlayService, "showDate", true)) {
-                (8 * resources.displayMetrics.density).toInt()
-            } else 0
-            setPadding(0, 0, dateGap, 0)
-        }
+        time?.apply { textSize = timeSize; typeface = font }
+        applyFaceVisibility()
         listOf(date, weekday).forEach { view ->
             view?.apply {
                 textSize = dateSize; typeface = font
             }
         }
-        val showDate = Prefs.boolean(this, "showDate", true)
-        date?.visibility = if (showDate) View.VISIBLE else View.GONE
-        weekday?.visibility = if (showDate) View.VISIBLE else View.GONE
         val opacity = Prefs.integer(this, "opacity", 100) / 100f
         panel?.alpha = opacity
         for (window in indicatorWindows.values) window.view.alpha = if (window.view === mediaStrip) 1f else opacity
         if (!ScreenContrastPreference.enabled(this)) stopScreenContrast()
         contrast.setEnabled(Prefs.boolean(this, "autoContrast", false))
-        val signalSize = Indicator.iconSize(this)
+        val signalSize = Indicator.windowSize(this)
         for (indicator in signalIcons.keys) {
             indicatorWindows.getValue(indicator.positionKeys).size = Point(signalSize, signalSize)
         }
@@ -741,7 +745,7 @@ class OverlayService : Service() {
             setForegroundType(tracking = tracking)
             indicatorMonitor.refresh(visible, retryGps)
         } catch (error: SecurityException) {
-            DiagnosticLog.record(this, "indicator", "gps_start_failed", error.javaClass.simpleName)
+            DiagnosticLog.error(this, "indicator", "gps_start_failed", error)
             android.util.Log.w("CityrayIndicators", "Cannot enable GPS foreground service", error)
             indicatorMonitor.refresh(false)
         }
@@ -757,22 +761,24 @@ class OverlayService : Service() {
         for ((kind, badge) in temperatureBadges) {
             val value = temperatureValues[kind].takeIf { kind.isEnabled(this) && power.isInteractive }
             badge.update(value, polarity)
-            val visibility = if (value != null) View.VISIBLE else View.GONE
-            if (badge.visibility != visibility) {
-                badge.visibility = visibility
-                screenContrast?.invalidateMask()
-            }
+            val element = if (kind == TemperatureKind.OUTSIDE) OverlayElement.OUTSIDE else OverlayElement.INSIDE
+            indicatorWindows[kind.position]?.let { setWindowVisible(it.view, it.layout,
+                value != null && !AppVisibilityRules.hidden(hiddenMask, element)) }
         }
     }
 
     private fun syncWhitelistMonitor() {
         whitelistMonitor.update(clockWindowReady && power.isInteractive &&
             Indicator.WIFI.isEnabled(this) && Prefs.boolean(this, WhitelistMonitor.ENABLED, false) &&
-            indicatorMonitor.states[Indicator.WIFI] == SignalState.CONNECTED)
+            indicatorStates[Indicator.WIFI] == SignalState.CONNECTED)
     }
 
+    private var lastMediaState: String? = null
+    private var lastMediaLayout: String? = null
     private fun syncMediaStrip() {
         if (!clockWindowReady || !power.isInteractive || !MediaStripSettings.enabled(this)) {
+            if (mediaStrip != null) DiagnosticLog.record(this, "media", "stop_reason",
+                if (!clockWindowReady) "clock_not_ready" else if (!power.isInteractive) "screen_off" else "disabled")
             stopMediaStrip()
             return
         }
@@ -784,6 +790,11 @@ class OverlayService : Service() {
             val window = indicatorWindows[MediaStripSettings.position] ?: return
             wm.defaultDisplay.getRealSize(indicatorDisplaySize)
             window.size = MediaStripSettings.dimensions(this, indicatorDisplaySize)
+            val layoutState = "twoLines="+MediaStripSettings.twoLines(this)+" size="+window.size.x+"x"+window.size.y
+            if (lastMediaLayout != layoutState) {
+                lastMediaLayout = layoutState
+                DiagnosticLog.record(this, "media", "layout_changed", layoutState)
+            }
             updateIndicatorPositions()
             return
         }
@@ -805,8 +816,16 @@ class OverlayService : Service() {
             placeIndicator(window, position)
             syncMediaVisibility(strip)
             wm.addView(strip, window.layout)
+            DiagnosticLog.record(this, "media", "window_created", "twoLines="+MediaStripSettings.twoLines(this)+" size="+window.size.x+"x"+window.size.y+" visible="+strip.wantsVisible())
             mediaEngine = ClockMediaEngine(this) { card ->
                 if (mediaStrip === strip && MediaStripSettings.enabled(this)) {
+                    val state = "source="+card.source+" package="+card.packageName+" playing="+card.playing+" canPlay="+card.canPlay
+                    if (lastMediaState != state) {
+                        lastMediaState = state
+                        DiagnosticLog.record(this, "media", "playback_state", state)
+                    } else {
+                        DiagnosticLog.record(this, "media", "metadata_changed", "source="+card.source+" package="+card.packageName)
+                    }
                     strip.showCard(card)
                     syncMediaVisibility(strip)
                 }
@@ -814,21 +833,19 @@ class OverlayService : Service() {
         } catch (error: RuntimeException) {
             lastMediaFailureAt = SystemClock.elapsedRealtime()
             stopMediaStrip()
-            DiagnosticLog.record(this, "media", "start_failed", error.javaClass.simpleName)
+            DiagnosticLog.error(this, "media", "start_failed", error)
         }
     }
 
     private fun syncMediaVisibility(strip: MediaStrip) {
         val window = indicatorWindows[MediaStripSettings.position] ?: return
-        val hidden = !strip.wantsVisible()
-        val oldFlags = window.layout.flags
-        val noTouch = WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
-        window.layout.flags = if (hidden) oldFlags or noTouch else oldFlags and noTouch.inv()
-        val next = if (hidden) View.GONE else View.VISIBLE
-        val changed = strip.visibility != next
-        strip.visibility = next
-        if (strip.parent != null && oldFlags != window.layout.flags) wm.updateViewLayout(strip, window.layout)
-        if (changed) { screenContrast?.invalidateMask(); syncTapStrips() }
+        val ruleHidden = AppVisibilityRules.hidden(hiddenMask, OverlayElement.MEDIA)
+        val hidden = ruleHidden || !strip.wantsVisible()
+        if (setWindowVisible(strip, window.layout, !hidden)) {
+            DiagnosticLog.record(this, "media", if (hidden) "hidden" else "visible",
+                if (ruleHidden) "app_rule" else strip.visibilityReason())
+            syncTapStrips()
+        }
     }
 
     private fun stopMediaStrip() {
@@ -836,9 +853,14 @@ class OverlayService : Service() {
         mediaEngine = null
         val strip = mediaStrip ?: return
         mediaStrip = null
+        lastMediaState = null
+        lastMediaLayout = null
+        DiagnosticLog.record(this, "media", "window_removed")
         indicatorWindows.remove(MediaStripSettings.position)
         removeTapStrip(strip)
-        try { if (strip.parent != null) wm.removeViewImmediate(strip) } catch (_: RuntimeException) { }
+        try { if (strip.parent != null) wm.removeViewImmediate(strip) } catch (error: RuntimeException) {
+            DiagnosticLog.error(this, "media", "remove_failed", error)
+        }
         screenContrast?.invalidateMask()
     }
 
@@ -859,9 +881,18 @@ class OverlayService : Service() {
         val polarity = indicatorPolarity()
         for ((indicator, icon) in signalIcons) {
             val enabled = indicator.isEnabled(this)
-            icon.visibility = if (enabled) View.VISIBLE else View.GONE
-            if (enabled) icon.update(indicatorMonitor.states[indicator] ?: SignalState.ON, polarity, opensSettings = true)
-            if (indicator == Indicator.WIFI) icon.setWhitelistSuspected(enabled && whitelistMonitor.suspected)
+            val element = when (indicator) {
+                Indicator.WIFI -> OverlayElement.WIFI
+                Indicator.BLUETOOTH -> OverlayElement.BLUETOOTH
+                Indicator.GPS -> OverlayElement.GPS
+            }
+            indicatorWindows[indicator.positionKeys]?.let { setWindowVisible(it.view, it.layout,
+                AppVisibilityRules.visible(hiddenMask, element, enabled)) }
+            val state = indicatorStates[indicator] ?: if (indicator == Indicator.WIFI) SignalState.OFF else SignalState.ON
+            if (indicator == Indicator.WIFI) icon.setNetworkStatus(
+                whitelistMonitor.status.takeIf { enabled && state == SignalState.CONNECTED &&
+                    Prefs.boolean(this, WhitelistMonitor.ENABLED, false) }, false)
+            if (enabled) icon.update(state, polarity, opensSettings = true)
         }
     }
 
@@ -908,13 +939,20 @@ class OverlayService : Service() {
     private fun applyColors() {
         val colors = screenDarkText?.let(ClockColors::forPolarity)
             ?: ClockColors.forBackground(this, contrast.background)
-        val radius = Prefs.integer(this, "shadowRadius", 4).toFloat()
-        val dx = Prefs.integer(this, "shadowX", 1).toFloat()
-        val dy = Prefs.integer(this, "shadowY", 1).toFloat()
+        val clockShadow = ElementShadow.clock(this)
+        val dateShadow = ElementShadow.read(this, ElementShadow.DATE)
+        val autoShadow = screenDarkText != null || contrast.background != null
+        val radius = clockShadow.blur.toFloat()
+        val dx = clockShadow.x.toFloat()
+        val dy = clockShadow.y.toFloat()
         time?.setTextColor(colors.time)
         date?.setTextColor(colors.date)
         weekday?.setTextColor(colors.date)
-        listOfNotNull(time, date, weekday).forEach { it.setShadowLayer(radius, dx, dy, colors.shadow) }
+        listOfNotNull(time, date, weekday).forEach {
+            val effect = if (it === time) clockShadow else dateShadow
+            it.applyClockShadow(effect.blur.toFloat(), effect.x.toFloat(), effect.y.toFloat(),
+                if (autoShadow) colors.shadow else effect.color, effect.width.coerceIn(0,12).toFloat())
+        }
         val polarity = indicatorPolarity()
         for (badge in journalBadges.values) badge.applyColors(colors.time, radius, dx, dy, colors.shadow, polarity)
         updateIndicators()
@@ -928,11 +966,8 @@ class OverlayService : Service() {
         val due = readings?.let { JournalStore.hasDueReminder(this, it, reminderList) } == true
         for ((symbol, badge) in journalBadges) {
             val active = if (symbol == JournalSymbol.ODOMETER) review else due
-            val visibility = if (active && symbol.isEnabled(this)) View.VISIBLE else View.GONE
-            if (badge.visibility != visibility) {
-                badge.visibility = visibility
-                screenContrast?.invalidateMask()
-            }
+            indicatorWindows[symbol.positionKeys]?.let { setWindowVisible(it.view, it.layout,
+                active && symbol.isEnabled(this) && !AppVisibilityRules.hidden(hiddenMask, OverlayElement.JOURNAL)) }
         }
         if (enabled) quickJournal.refresh() else quickJournal.dismiss()
     }
@@ -951,7 +986,6 @@ class OverlayService : Service() {
         return ops.checkOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, android.os.Process.myUid(), packageName) == AppOpsManager.MODE_ALLOWED
     }
     private fun foregroundPackage(): String? {
-        if (!usageAccessGranted()) return null
         val manager = getSystemService(USAGE_STATS_SERVICE) as UsageStatsManager
         val end = System.currentTimeMillis()
         val events = manager.queryEvents(end - 60_000L, end)
@@ -963,21 +997,86 @@ class OverlayService : Service() {
         }
         return latest
     }
+    // Root windows must be both invisible and non-touchable; children alone do not
+    // prevent an overlay window from consuming input. No relayout unless flags changed.
+    private fun setWindowVisible(view: View, layout: WindowManager.LayoutParams, visible: Boolean,
+                                 hiddenVisibility: Int = View.GONE): Boolean {
+        val flag = WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+        val oldFlags = layout.flags
+        layout.flags = if (visible) oldFlags and flag.inv() else oldFlags or flag
+        val target = if (visible) View.VISIBLE else hiddenVisibility
+        val changed = view.visibility != target
+        if (changed) view.visibility = target
+        if (!visible) removeTapStrip(view)
+        if (view.parent != null && oldFlags != layout.flags) wm.updateViewLayout(view, layout)
+        if (changed) screenContrast?.invalidateMask()
+        return changed
+    }
+
+    private fun applyFaceVisibility(): Boolean {
+        val showTime = AppVisibilityRules.visible(hiddenMask, OverlayElement.TIME, Prefs.boolean(this, "showTime", true))
+        val showDate = AppVisibilityRules.visible(hiddenMask, OverlayElement.DATE, Prefs.boolean(this, "showDate", true))
+        var changed = false
+        fun apply(view: View?, visible: Boolean) {
+            val next = if (visible) View.VISIBLE else View.GONE
+            if (view != null && view.visibility != next) { view.visibility = next; changed = true }
+        }
+        apply(time, showTime)
+        apply(date, showDate)
+        apply(weekday, showDate)
+        (date?.parent as? LinearLayout)?.let { dates ->
+            apply(dates, showDate)
+            val params = dates.layoutParams as LinearLayout.LayoutParams
+            val gap = if (showTime && showDate) (8 * resources.displayMetrics.density).toInt() else 0
+            if (params.marginStart != gap) { params.marginStart = gap; dates.layoutParams = params; changed = true }
+        }
+        val visible = showTime || showDate
+        if (!visible) {
+            clockFace?.let(::removeTapStrip)
+            quickJournal.dismiss()
+        }
+        panel?.let { if (setWindowVisible(it, lp, visible, View.INVISIBLE)) changed = true }
+        if (changed) screenContrast?.invalidateMask()
+        return visible
+    }
+
     private fun updateVisibility() {
-        val black = Prefs.string(this, "blacklist", "").lines().map { it.trim() }.filter { it.isNotEmpty() }.toSet()
-        val app = if (black.isEmpty()) {
+        val rules = ruleCache ?: AppVisibilityRules.read(this).also { ruleCache = it }
+        val app = if (rules.isEmpty() || !usageAccessGranted()) {
             lastPackage = null
             null
         } else {
-            foregroundPackage()?.also { lastPackage = it } ?: lastPackage
+            // Keep the tested ECARX/CarPlay foreground detector and original polling interval.
+            try {
+                foregroundPackage()?.also {
+                    if (lastPackage != it) {
+                        DiagnosticLog.record(this, "overlay", "foreground_package", "package=$it selected="+(it in rules))
+                    }
+                    lastPackage = it
+                } ?: lastPackage
+            } catch (_: SecurityException) {
+                lastPackage = null
+                null
+            }
         }
-        val visibility = OverlayVisibility.forApp(app, black)
-        panel?.visibility = if (visibility == OverlayVisibility.INDICATORS_ONLY) View.INVISIBLE else View.VISIBLE
-        if (visibility != OverlayVisibility.CLOCK_AND_INDICATORS) quickJournal.dismiss()
+        val next = AppVisibilityRules.maskFor(app, rules)
+        val maskChanged = hiddenMask != next
+        hiddenMask = next
+        val faceVisible = applyFaceVisibility()
+        if (maskChanged) {
+            updateIndicators()
+            updateTemperatures()
+            updateJournalIndicators()
+            mediaStrip?.let(::syncMediaVisibility)
+            screenContrast?.invalidateMask()
+        }
+        val visibility = if (faceVisible) OverlayVisibility.CLOCK_AND_INDICATORS else OverlayVisibility.INDICATORS_ONLY
         val showsIndicators = indicatorWindows.values.any { it.view.visibility == View.VISIBLE }
-        if (displayVisibility != visibility || indicatorsVisible != showsIndicators) {
+        if (displayVisibility != visibility || indicatorsVisible != showsIndicators || displayHiddenMask != next) {
+            DiagnosticLog.record(this, "overlay", "visibility_changed", "clock="+visibility+" indicators="+showsIndicators+" mask="+next)
             displayVisibility = visibility
             indicatorsVisible = showsIndicators
+            displayHiddenMask = next
             onDisplayStateChanged?.invoke()
         }
         syncTapStrips()
@@ -1010,6 +1109,7 @@ class OverlayService : Service() {
         if (screenReceiverRegistered) { unregisterReceiver(screenReceiver); screenReceiverRegistered = false }
         isActive = false
         displayVisibility = OverlayVisibility.CLOCK_AND_INDICATORS
+        displayHiddenMask = 0
         indicatorsVisible = false
         onDisplayStateChanged?.invoke()
         removeOverlayWindows()

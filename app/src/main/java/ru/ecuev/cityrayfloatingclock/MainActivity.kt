@@ -80,6 +80,7 @@ class MainActivity : Activity() {
         private const val REQUEST_IMPORT_BACKUP = 441
         private const val REQUEST_IMPORT_FONT = 442
         private const val REQUEST_EXPORT_EXCEL = 443
+        private const val REQUEST_NETWORK_REPORT = 444
         private const val PERMISSION_SETUP_INSTALL = "permissionSetupInstall"
         private const val SETUP_LOCATION_REQUESTED = "setupLocationRequested"
         private const val G_SETTINGS_DOWNLOAD = "https://disk.yandex.ru/d/4XJG-6Zy_QOguw"
@@ -134,7 +135,6 @@ class MainActivity : Activity() {
     private var homeClockStatus: TextView? = null
     private var homeClockAction: TextView? = null
     private var widgetPreview: ClockWidgetPreview? = null
-    private var mediaPreview: MediaStrip? = null
     private var screenContrastAction: TextView? = null
     private var screenContrastDisable: TextView? = null
     private var screenContrastRequestPending = false
@@ -152,7 +152,7 @@ class MainActivity : Activity() {
     private val dialogs by lazy { AppDialogs(this) }
     private val displayVersion by lazy {
         @Suppress("DEPRECATION")
-        packageManager.getPackageInfo(packageName, 0).versionName ?: "1.2"
+        packageManager.getPackageInfo(packageName, 0).versionName ?: "1.2.7"
     }
     private val journalPrefs by lazy { JournalStore.prefs(this) }
     private val journalContentsChanged = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
@@ -503,15 +503,6 @@ class MainActivity : Activity() {
             preview.applyStyle()
             preview.update(if (kind == TemperatureKind.OUTSIDE) -12 else 22, previewPolarity())
         }
-        mediaPreview?.let { preview ->
-            preview.applyStyle()
-            val size = MediaStripSettings.dimensions(overlayPreviewContext, realDisplaySize())
-            val params = preview.layoutParams
-            if (params.width != size.x || params.height != size.y) {
-                params.width = size.x; params.height = size.y
-                preview.layoutParams = params
-            }
-        }
         if (!::timePreview.isInitialized) return
         val labels = ClockText.read()
         timePreview.text = labels.time
@@ -530,12 +521,17 @@ class MainActivity : Activity() {
         } ?: background
         val colors = screenDark?.let(ClockColors::forPolarity)
             ?: ClockColors.forBackground(this, background)
-        val radius = Prefs.integer(this, "shadowRadius", 4).toFloat()
-        val offsetX = Prefs.integer(this, "shadowX", 1).toFloat()
-        val offsetY = Prefs.integer(this, "shadowY", 1).toFloat()
+        val clockShadow = ElementShadow.clock(this)
+        val dateShadow = ElementShadow.read(this, ElementShadow.DATE)
+        val autoShadow = screenDark != null || background != null
+        val radius = clockShadow.blur.toFloat()
+        val offsetX = clockShadow.x.toFloat()
+        val offsetY = clockShadow.y.toFloat()
         listOf(timePreview, datePreview, dayPreview).forEach { view ->
+            val effect = if (view === timePreview) clockShadow else dateShadow
             view.typeface = font
-            view.setShadowLayer(radius, offsetX, offsetY, colors.shadow)
+            view.applyClockShadow(effect.blur.toFloat(), effect.x.toFloat(), effect.y.toFloat(),
+                if (autoShadow) colors.shadow else effect.color, effect.width.coerceIn(0,12).toFloat())
             view.paintFlags = view.paintFlags or Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG
         }
         timePreview.textSize = Prefs.integer(this, "timeSize", 42).toFloat()
@@ -562,11 +558,19 @@ class MainActivity : Activity() {
             else -> "Запустить автоконтраст по экрану"
         }
         screenContrastDisable?.visibility = if (needsConsent) View.VISIBLE else View.GONE
-        val visibility = if (Prefs.boolean(this, "showDate", true)) View.VISIBLE else View.GONE
+        val showTime = Prefs.boolean(this, "showTime", true)
+        val showDate = Prefs.boolean(this, "showDate", true)
+        val visibility = if (showDate) View.VISIBLE else View.GONE
+        timePreview.visibility = if (showTime) View.VISIBLE else View.GONE
         datePreview.visibility = visibility
         dayPreview.visibility = visibility
-        val overlayDateGap = (8 * overlayPreviewContext.resources.displayMetrics.density).toInt()
-        timePreview.setPadding(0, 0, if (visibility == View.VISIBLE) overlayDateGap else 0, 0)
+        previewClock.visibility = if (showTime || showDate) View.VISIBLE else View.GONE
+        (datePreview.parent as? LinearLayout)?.let { dates ->
+            dates.visibility = visibility
+            val lp = dates.layoutParams as LinearLayout.LayoutParams
+            val gap = if (showTime && showDate) (8 * overlayPreviewContext.resources.displayMetrics.density).toInt() else 0
+            if (lp.marginStart != gap) { lp.marginStart = gap; dates.layoutParams = lp }
+        }
         refreshIndicatorsPreview()
         previewJournalIndicators.applyColors(colors.time, radius, offsetX, offsetY, colors.shadow,
             previewPolarity())
@@ -651,6 +655,11 @@ class MainActivity : Activity() {
                     shape(surfaceAlt, 12, outline), null)
                 setOnClickListener { showAuthorSupport() }
             }, LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginEnd = actionGap })
+            addView(action("?") { showHelp() }.apply {
+                contentDescription = "Обучение и справка"
+                textSize = 23f
+                setPadding(0, 0, 0, 0)
+            }, LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginEnd = actionGap })
             addView(action("Свернуть настройки") { moveTaskToBack(true) })
         }
         root.addView(heading)
@@ -715,9 +724,9 @@ class MainActivity : Activity() {
         gap(hero, 18)
         val previewContext = overlayPreviewContext
         previewPanel = LinearLayout(previewContext).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        timePreview = TextView(previewContext).apply { includeFontPadding = false }
-        datePreview = TextView(previewContext).apply { includeFontPadding = false }
-        dayPreview = TextView(previewContext).apply { includeFontPadding = false }
+        timePreview = clockTextView(previewContext)
+        datePreview = clockTextView(previewContext)
+        dayPreview = clockTextView(previewContext)
         val dates = LinearLayout(previewContext).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_VERTICAL }
         dates.addView(datePreview)
         dates.addView(dayPreview)
@@ -896,11 +905,10 @@ class MainActivity : Activity() {
         homeClockAction = null
         indicatorPositionControls.clear()
         temperaturePreviews.clear()
-        mediaPreview = null
         section.removeAllViews()
         screenContrastAction = null
         screenContrastDisable = null
-        if (activeTab == APPEARANCE_TAB || activeTab == INDICATORS_TAB) {
+        if (activeTab == APPEARANCE_TAB) {
             section.addView(overlayPreview, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(14) })
         }
         refreshJournalPreview()
@@ -941,14 +949,16 @@ class MainActivity : Activity() {
 
     private fun refreshClockControl() {
         val active = clockIsActive()
-        homeClockAction?.text = if (active) "Скрыть часы" else "Показать часы"
+        homeClockAction?.text = if (active) "Скрыть оверлей" else "Показать оверлей"
         homeClockStatus?.text = when {
             !Settings.canDrawOverlays(this) -> "Нужно разрешение на показ поверх других окон"
-            !active -> "Часы выключены"
+            !active -> "Оверлей выключен"
+            !Prefs.boolean(this, "showTime", true) && !Prefs.boolean(this, "showDate", true) -> "Оверлей включён · время и дата выключены"
             OverlayService.displayVisibility == OverlayVisibility.INDICATORS_ONLY &&
                 OverlayService.indicatorsVisible -> "Правила показа оставили только индикаторы"
             OverlayService.displayVisibility == OverlayVisibility.INDICATORS_ONLY -> "Часы скрыты правилами показа"
-            else -> "Часы включены"
+            OverlayService.displayHiddenMask != 0 -> "Оверлей включён · действуют правила показа"
+            else -> "Оверлей включён"
         }
     }
 
@@ -1018,20 +1028,15 @@ class MainActivity : Activity() {
 
     private fun renderMedia() {
         val m = MediaStripSettings
-        card("Предпросмотр", "Пример оформления, без запуска медиадвижка") { box ->
-            val size = m.dimensions(overlayPreviewContext, realDisplaySize())
-            val scroll = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = true }
-            val preview = MediaStrip(overlayPreviewContext, true)
-            scroll.addView(preview, android.widget.FrameLayout.LayoutParams(size.x, size.y))
-            box.addView(scroll, LinearLayout.LayoutParams(-1, -2))
-            mediaPreview = preview
-        }
         card("Плавающая медиаполоска", "Текущий источник, название и исполнитель") { box ->
             settingSwitch(box, "Показывать медиаполоску", "При выключении мониторинг медиасессий полностью останавливается.", m.ENABLED, false) { enabled ->
                 ClockMediaListener.syncComponent(this, enabled)
                 if (enabled && !notificationMediaAccess()) openMediaAccess()
             }
             settingSwitch(box, "Скрывать без воспроизведения", "Полоска исчезает при паузе и отсутствии активного воспроизведения. Мониторинг продолжает работать для автоматического появления.", m.HIDE_IDLE, false)
+            settingSwitch(box, "Две строки", "Вверху проигрыватель и состояние, внизу исполнитель и композиция. Две независимые бегущие строки.", m.TWO_LINES, false)
+            settingSwitch(box, "Название проигрывателя", "Скрыть название источника; пустая верхняя строка убирается.", m.SHOW_PLAYER, true)
+            settingSwitch(box, "Статус воспроизведения", "Показывать пиктограмму воспроизведения или паузы.", m.SHOW_STATUS, true)
             settingSwitch(box, "Иконка активного приложения", "Для штатного источника — значок медиаприложения, если доступен.", m.SHOW_ICON, true)
             settingSwitch(box, "Перемещение пальцем", "Разрешить перетаскивание полоски отдельно от часов.", m.MOVABLE, true)
             addAction(box, if (notificationMediaAccess()) "Доступ к уведомлениям выдан" else "Разрешить доступ к уведомлениям") {
@@ -1042,7 +1047,7 @@ class MainActivity : Activity() {
         }
         card("Размеры и положение") { box ->
             slider(box, "Ширина строки", m.WIDTH, 150, 1000, 360, " dp")
-            slider(box, "Высота строки", m.HEIGHT, 22, 100, 38, " dp")
+            slider(box, "Высота одной строки", m.HEIGHT, 22, 100, 38, " dp")
             slider(box, "Размер текста", m.SIZE, 10, 36, 16, " sp")
             slider(box, "Скругление", m.RADIUS, 0, 32, 13, " dp")
             slider(box, "Толщина рамки", m.BORDER_DP, 0, 5, 1, " dp")
@@ -1053,7 +1058,7 @@ class MainActivity : Activity() {
             val screen = realDisplaySize()
             val sizes = indicatorSizes()
             addIndicatorPosition(box, m.position, screen, sizes.getValue(m.position), initialIndicatorPositions(screen, sizes).getValue(m.position))
-            note(box, "Размер иконки ограничен высотой полоски. Координаты доступны по всей площади экрана с учётом размеров окна.")
+            note(box, "При включённом названии проигрывателя двухстрочный режим удваивает высоту. Размер иконки ограничен высотой одной строки. Координаты доступны по всей площади экрана с учётом размеров окна.")
         }
         card("Цвета и прозрачность") { box ->
             colorSetting(box, "Цвет фона", m.BACKGROUND, m.DEFAULT_BACKGROUND, opaque = true)
@@ -1062,6 +1067,7 @@ class MainActivity : Activity() {
             slider(box, "Непрозрачность рамки", m.BORDER_ALPHA, 0, 255, 165, " /255")
             colorSetting(box, "Цвет текста", m.COLOR, Color.WHITE)
         }
+        card("Тень текста медиаполоски", "Только буквы, без подложки, рамки и пиктограмм.") { box -> shadowControls(box, ElementShadow.MEDIA, true) }
     }
 
     private val temperaturePreviews = mutableMapOf<TemperatureKind, TemperatureBadge>()
@@ -1069,11 +1075,6 @@ class MainActivity : Activity() {
     private fun renderTemperatureSettings(box: LinearLayout, kind: TemperatureKind, screen: Point,
                                           sizes: Map<IndicatorPosition.Keys, Point>, initial: Map<IndicatorPosition.Keys, IndicatorPosition>) {
         settingSwitch(box, "Показывать температуру", "Штатный датчик ECARX, целые градусы", kind.enabled, false)
-        val preview = TemperatureBadge(overlayPreviewContext, kind).apply {
-            update(if (kind == TemperatureKind.OUTSIDE) -12 else 22, previewPolarity())
-        }
-        temperaturePreviews[kind] = preview
-        box.addView(preview, LinearLayout.LayoutParams(-2, -2).apply { bottomMargin = dp(12) })
         val choices = RadioGroup(this)
         TemperatureKind.styles.forEachIndexed { index, name ->
             val button = RadioButton(this).apply {
@@ -1092,15 +1093,48 @@ class MainActivity : Activity() {
         settingSwitch(box, "Автоконтраст", "Белый и чёрный меняются по фону, если автоконтраст часов включён", kind.autoContrast, true)
         settingSwitch(box, "Перемещение пальцем", "Разрешить перетаскивание индикатора", kind.movable, true)
         addIndicatorPosition(box, kind.position, screen, sizes.getValue(kind.position), initial.getValue(kind.position))
-        note(box, "При отсутствии достоверных данных значок скрывается. Предпросмотр показывает пример.")
+        gap(box, 12)
+        note(box, "Тень пиктограммы и температуры")
+        shadowControls(box, kind.shadowPrefix, true)
+        note(box, "При отсутствии достоверных данных значок скрывается.")
     }
 
+    private val expandedIndicators = mutableSetOf<String>()
+    private fun foldCard(title: String, description: String? = null, contents: (LinearLayout) -> Unit) {
+        card(title, description) { outer ->
+            val inner = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            val toggle = action(if (title in expandedIndicators) "Свернуть ▲" else "Настроить ▼", false) {
+                if (!expandedIndicators.add(title)) expandedIndicators.remove(title)
+                renderSection()
+            }
+            outer.addView(toggle, LinearLayout.LayoutParams(-1,-2))
+            if (title in expandedIndicators) {
+                outer.addView(inner, LinearLayout.LayoutParams(-1,-2))
+                gap(inner, 10)
+                contents(inner)
+            }
+        }
+    }
+    private fun shadowControls(box: LinearLayout, prefix: String, copy: Boolean) {
+        val a = ElementShadow.defaults(this,prefix)
+        slider(box, "Ширина тени", prefix+"width", 0, 12, a.width.coerceIn(0,12), " px")
+        slider(box, "Размытие тени", prefix+"blur", 0, 30, a.blur.coerceIn(0,30), " px")
+        slider(box, "Смещение X", prefix+"x", -15, 15, a.x.coerceIn(-15,15), " px")
+        slider(box, "Смещение Y", prefix+"y", -15, 15, a.y.coerceIn(-15,15), " px")
+        colorSetting(box, "Цвет тени", prefix+"color", a.color)
+        if (copy) addAction(box, "Скопировать с часов") {
+            ElementShadow.write(this,prefix,ElementShadow.clock(this))
+            sendUpdate()
+            renderSection()
+        }
+    }
     private fun renderIndicators() {
-        card("Внешний вид индикаторов") { box ->
+        foldCard("Внешний вид индикаторов") { box ->
             note(box, "Каждый индикатор можно перетащить отдельно или выставить его координаты в настройках ниже.")
             gap(box, 12)
             slider(box, "Размер Wi-Fi, Bluetooth и GPS", Indicator.SIZE, 10, 48, 18, " dp")
             note(box, "Белые и чёрные значки подстраиваются под фон при включённом автоконтрасте.")
+            shadowControls(box, ElementShadow.INDICATOR, true)
             gap(box, 12)
             addAction(box, "Выровнять все индикаторы по Y") { alignIndicatorsVertically() }
             note(box, "По центру часов, без изменения X. Индикаторы с одинаковым X могут перекрыться.")
@@ -1114,7 +1148,7 @@ class MainActivity : Activity() {
                 Indicator.BLUETOOTH -> "Соединение с устройством Bluetooth"
                 Indicator.GPS -> "Свежая позиция по спутникам"
             }
-            card(indicator.label, detail) { box ->
+            foldCard(indicator.label, detail) { box ->
                 settingSwitch(box, "Показывать значок", "Нажатие открывает настройки Android", indicator.visibilityKey, false) { enabled ->
                     if (enabled && indicator == Indicator.GPS && !IndicatorMonitor.canUseGps(this)) {
                         requestGpsAccess()
@@ -1126,9 +1160,34 @@ class MainActivity : Activity() {
                     colorSetting(box, indicator.stateLabel(state), indicator.colorKey(state), indicator.defaultColor(state))
                 }
                 if (indicator == Indicator.WIFI) {
-                    settingSwitch(box, "Проверять белые списки", "Белый Wi-Fi с восклицательным знаком при вероятном ограничении доступа в интернет. Только при подключённом Wi-Fi.", WhitelistMonitor.ENABLED, false)
+                    settingSwitch(box, "Проверять белые списки", "Восклицательный знак при вероятной фильтрации Wi-Fi или мобильного интернета.", WhitelistMonitor.ENABLED, false)
                     colorSetting(box, "Цвет восклицательного знака", Indicator.WHITELIST_WARNING_COLOR, Indicator.DEFAULT_WHITELIST_WARNING_COLOR, opaque = true)
-                    note(box, "Проверяются контрольные HTTPS-адреса. Не определяет точную причину ограничения, не обходит блокировки.")
+                    note(box, "Значок с ! по центру — вероятная фильтрация. Остальные состояния сети доступны только в отчёте. Проверки не обходят блокировки.")
+                    note(box, "Алгоритм определения")
+                    val networkChoices = RadioGroup(this)
+                    for (mode in WhitelistMode.entries) {
+                        val button = RadioButton(this).apply {
+                            id = android.view.View.generateViewId()
+                            text = mode.label + if (mode == WhitelistMode.NORMAL) " — 1–2 запроса" else " — расширенная проверка"
+                            setTextColor(white)
+                            textSize = 14f
+                            buttonTintList = ColorStateList.valueOf(accent)
+                        }
+                        networkChoices.addView(button)
+                        if (WhitelistMode.read(this) == mode) networkChoices.check(button.id)
+                        button.setOnClickListener {
+                            Prefs.putString(this, WhitelistMode.KEY, mode.name)
+                            sendUpdate()
+                        }
+                    }
+                    box.addView(networkChoices)
+                    gap(box, 8)
+                    addAction(box, "Проверить доступность интернета") { runNetworkCheck() }
+                    addAction(box, "Последний автоматический отчёт") {
+                        val report = WhitelistCheck.latestAutomatic
+                        if (report == null) Toast.makeText(this, "Автоматических проверок ещё нет", Toast.LENGTH_SHORT).show()
+                        else showNetworkReport(report)
+                    }
                 }
                 if (indicator == Indicator.GPS && !IndicatorMonitor.canUseGps(this)) {
                     gap(box, 8)
@@ -1137,10 +1196,10 @@ class MainActivity : Activity() {
             }
         }
         for (kind in TemperatureKind.entries) {
-            card(kind.label) { box -> renderTemperatureSettings(box, kind, screen, sizes, initial) }
+            foldCard(kind.label) { box -> renderTemperatureSettings(box, kind, screen, sizes, initial) }
         }
         val journalEnabled = JournalStore.enabled(this)
-        card("Внешний вид предупреждений ТО", if (journalEnabled) null else "Журнал ТО выключен") { box ->
+        foldCard("Внешний вид предупреждений ТО", if (journalEnabled) null else "Журнал ТО выключен") { box ->
             settingSwitch(box, "Подписи", "Пробег и ТО рядом со значками",
                 JournalIndicators.SHOW_LABELS, true, "Аа")
             slider(box, "Размер значков и подписей", JournalIndicators.SIZE,
@@ -1150,7 +1209,7 @@ class MainActivity : Activity() {
             val title = if (symbol == JournalSymbol.ODOMETER) "Проверка пробега" else "Напоминания о ТО"
             val detail = if (symbol == JournalSymbol.ODOMETER) "При необходимости сверить одометр"
                 else "Когда подошёл срок обслуживания"
-            card(title, if (journalEnabled) detail else "Журнал ТО выключен") { box ->
+            foldCard(title, if (journalEnabled) detail else "Журнал ТО выключен") { box ->
                 val controls = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
                 box.addView(controls, LinearLayout.LayoutParams(-1, -2))
                 settingSwitch(controls, "Показывать предупреждение", detail, symbol.visibilityKey, true, symbol = symbol)
@@ -1208,7 +1267,8 @@ class MainActivity : Activity() {
             gap(box, 15)
             slider(box, "Размер часов", "timeSize", 16, 100, 42, " sp")
             slider(box, "Размер даты", "dateSize", 10, 48, 18, " sp")
-            settingSwitch(box, "Показывать дату", "Две строки справа от времени", "showDate", true)
+            settingSwitch(box, "Показывать часы", "Отображение времени в плавающем оверлее", "showTime", true)
+            settingSwitch(box, "Показывать дату", "Дата и день недели; могут отображаться без времени", "showDate", true)
         }
         if (Build.VERSION.SDK_INT >= 27) {
             card("Контраст") { box ->
@@ -1238,34 +1298,44 @@ class MainActivity : Activity() {
             refreshPreview()
         }
         renderGSettings()
-        card("Ручная палитра", "Применяется, пока приложению недоступен цвет фона или обоев.") { box ->
+        card("Часы · цвет и тень", "Ручной цвет применяется, когда автоконтраст не определил фон.") { box ->
             colorSetting(box, "Цвет часов", "timeColor", Color.WHITE)
-            colorSetting(box, "Цвет даты", "dateColor", 0xFFD0D6DC.toInt())
-            colorSetting(box, "Цвет тени", "shadowColor", 0x99000000.toInt())
-            gap(box, 12)
-            note(box, "Быстрые цветовые схемы")
-            gap(box, 8)
-            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-            listOf(
-                Triple("Белый", Color.WHITE, 0xFFD0D6DC.toInt()),
-                Triple("Янтарь", 0xFFE5B76B.toInt(), 0xFFE5B76B.toInt()),
-                Triple("Лёд", 0xFF8EDBFF.toInt(), 0xFFB7E8FF.toInt())
-            ).forEachIndexed { i, preset ->
-                row.addView(action(preset.first) {
-                    Prefs.putInt(this, "timeColor", preset.second)
-                    Prefs.putInt(this, "dateColor", preset.third)
-                    sendUpdate()
-                    renderSection()
-                }, LinearLayout.LayoutParams(0, dp(48), 1f).apply { if (i != 2) marginEnd = actionGap })
-            }
-            box.addView(row)
+            textColorPresets(box, "timeColor", listOf(Color.WHITE, 0xFFE5B76B.toInt(), 0xFF8EDBFF.toInt()))
+            colorSetting(box, "Цвет тени часов", "shadowColor", 0x99000000.toInt())
+            slider(box, "Ширина тени", SHADOW_WIDTH, 0, 12, 0, " px")
+            slider(box, "Размытие тени", "shadowRadius", 0, 30, 4, " px")
+            slider(box, "Смещение X", "shadowX", -15, 15, 1, " px")
+            slider(box, "Смещение Y", "shadowY", -15, 15, 1, " px")
         }
-        card("Тень и прозрачность", "Используются в плавающих часах и виджете.") { box ->
-            slider(box, "Размытие тени", "shadowRadius", 0, 30, 4)
-            slider(box, "Смещение X", "shadowX", -15, 15, 1)
-            slider(box, "Смещение Y", "shadowY", -15, 15, 1)
+        card("Дата · цвет и тень", "Отдельное оформление даты и дня недели.") { box ->
+            colorSetting(box, "Цвет даты", "dateColor", 0xFFD0D6DC.toInt())
+            textColorPresets(box, "dateColor", listOf(0xFFD0D6DC.toInt(), 0xFFE5B76B.toInt(), 0xFFB7E8FF.toInt()))
+            shadowControls(box, ElementShadow.DATE, false)
+            addAction(box, "Скопировать с часов") {
+                Prefs.putInt(this, "dateColor", Prefs.integer(this, "timeColor", Color.WHITE))
+                ElementShadow.write(this, ElementShadow.DATE, ElementShadow.clock(this))
+                sendUpdate()
+                renderSection()
+            }
+        }
+        card("Общая прозрачность", "Сохраняет прежнее действие на оверлей и виджет.") { box ->
             slider(box, "Непрозрачность", "opacity", 10, 100, 100, "%")
         }
+    }
+
+    private fun textColorPresets(box: LinearLayout, key: String, colors: List<Int>) {
+        gap(box, 12)
+        note(box, "Быстрые цветовые схемы")
+        gap(box, 8)
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        listOf("Белый", "Янтарь", "Лёд").forEachIndexed { i, label ->
+            row.addView(action(label) {
+                Prefs.putInt(this, key, colors[i])
+                sendUpdate()
+                renderSection()
+            }, LinearLayout.LayoutParams(0, dp(48), 1f).apply { if (i != 2) marginEnd = actionGap })
+        }
+        box.addView(row)
     }
 
     private fun renderWidget() {
@@ -1299,6 +1369,7 @@ class MainActivity : Activity() {
             gap(box, 12)
             addAction(box, "Общий шрифт часов и виджета") { selectTab(APPEARANCE_TAB) }
         }
+        card("Тень виджета", "Независимо от плавающих часов.") { box -> shadowControls(box, ElementShadow.WIDGET, false) }
         card("Предупреждения ТО на виджете") { box ->
             settingSwitch(box, "Перед часами", "Поместить предупреждения слева от часов",
                 JournalIndicators.BEFORE_CLOCK, true, "↔")
@@ -1390,7 +1461,7 @@ class MainActivity : Activity() {
     }
 
     private fun indicatorSizes(): Map<IndicatorPosition.Keys, Point> {
-        val size = Indicator.iconSize(overlayPreviewContext)
+        val size = Indicator.windowSize(overlayPreviewContext)
         return buildMap {
             for (indicator in Indicator.entries) put(indicator.positionKeys, Point(size, size))
             put(MediaStripSettings.position, MediaStripSettings.dimensions(overlayPreviewContext, realDisplaySize()))
@@ -1477,10 +1548,10 @@ class MainActivity : Activity() {
     private data class AppChoice(val name: String, val pkg: String, val icon: Drawable?)
 
     private fun renderRules() {
-        card("Где скрывать время и дату",
-            "В выбранных приложениях остаются активные индикаторы.") { box ->
-            val count = appRule().size
-            note(box, if (count == 0) "Исключений пока нет" else "Выбрано приложений: $count")
+        card("Правила отображения",
+            "Для каждого приложения выберите элементы оверлея, которые нужно скрывать.") { box ->
+            val count = AppVisibilityRules.read(this).size
+            note(box, if (count == 0) "Исключений пока нет" else "Настроено приложений: $count")
             gap(box, 8)
             addAction(box, "Выбрать приложения") { editAppList() }
         }
@@ -1494,8 +1565,24 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun appRule(): Set<String> =
-        Prefs.string(this, "blacklist", "").lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+    private fun ruleIcon(element: OverlayElement, selected: Boolean, size: Int) = ImageView(this).apply {
+        val res = when (element) {
+            OverlayElement.TIME -> R.drawable.ic_rule_clock
+            OverlayElement.DATE -> R.drawable.ic_rule_date
+            OverlayElement.OUTSIDE -> R.drawable.ic_rule_outside
+            OverlayElement.INSIDE -> R.drawable.ic_rule_inside
+            OverlayElement.WIFI -> R.drawable.ic_rule_wifi
+            OverlayElement.BLUETOOTH -> R.drawable.ic_rule_bluetooth
+            OverlayElement.GPS -> R.drawable.ic_rule_gps
+            OverlayElement.MEDIA -> R.drawable.ic_rule_media
+            OverlayElement.JOURNAL -> R.drawable.ic_rule_journal
+        }
+        setImageResource(res)
+        setColorFilter(if (selected) accent else muted)
+        scaleType = ImageView.ScaleType.FIT_CENTER
+        contentDescription = element.label
+        layoutParams = LinearLayout.LayoutParams(dp(size), dp(size)).apply { marginEnd = dp(5) }
+    }
 
     private fun editAppList() {
         val pm = packageManager
@@ -1504,57 +1591,225 @@ class MainActivity : Activity() {
             AppChoice(info.loadLabel(pm).toString(), info.activityInfo.packageName,
                 try { info.loadIcon(pm) } catch (_: Exception) { null })
         }.distinctBy { it.pkg }
-        val saved = appRule()
-        val chosen = saved.toMutableSet()
-        val extras = saved.filter { pkg -> found.none { it.pkg == pkg } }
-            .map { AppChoice(it, it, null) }
-        val apps = (found + extras).sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name })
-        val container = LinearLayout(dialogs.context).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(8), dp(18), 0) }
-        val search = EditText(dialogs.context).apply { hint = "Название приложения"; setSingleLine(true) }
-        container.addView(search)
+        val chosen = AppVisibilityRules.read(this).toMutableMap()
+        val elements = OverlayElement.entries.filter { it != OverlayElement.JOURNAL || JournalStore.enabled(this) }
+        val availableMask = elements.fold(0) { mask, element -> mask or element.bit }
+        val carPlay = "com.autolink.carplay.app"
+        fun resolveChoice(pkg: String): AppChoice {
+            val info = try { pm.getApplicationInfo(pkg, 0) } catch (_: Exception) { null }
+            val label = when {
+                pkg == carPlay -> if (info != null) "Apple CarPlay" else "Apple CarPlay (пакет не обнаружен)"
+                info != null -> try { pm.getApplicationLabel(info).toString() } catch (_: Exception) { pkg }
+                else -> pkg
+            }
+            return AppChoice(label, pkg, try { info?.let { pm.getApplicationIcon(it) } } catch (_: Exception) { null })
+        }
+        val known = linkedMapOf(carPlay to resolveChoice(carPlay))
+        for (app in found) if (app.pkg !in known) known[app.pkg] = app
+        for (pkg in chosen.keys) if (pkg !in known) known[pkg] = resolveChoice(pkg)
+        val ordinary = known.keys.toMutableSet()
+        var additionalLoaded = false
+        var showAdditional = false
+        var expanded: String? = null
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(10), dp(16), dp(8))
+            setBackgroundColor(base)
+        }
+        note(container, "Раскройте приложение. Включённый переключатель означает, что элемент будет скрыт.")
+        gap(container, 8)
+        val search = EditText(dialogs.context).apply {
+            hint = "Название или имя пакета"
+            setSingleLine(true)
+            setTextColor(white); setHintTextColor(muted)
+            setPadding(dp(14), dp(8), dp(14), dp(8))
+            background = shape(surfaceAlt, 12, outline)
+        }
+        container.addView(search, LinearLayout.LayoutParams(-1, dp(48)))
+        gap(container, 8)
+        val additional = Switch(dialogs.context).apply {
+            text = "Приложения без иконки запуска"
+            setTextColor(white)
+            thumbTintList = ColorStateList.valueOf(0xFFE1F4FF.toInt())
+            trackTintList = ColorStateList.valueOf(outline)
+            minHeight = dp(46)
+        }
+        container.addView(additional)
+        val manual = action("Добавить по имени пакета") {}
+        container.addView(manual, LinearLayout.LayoutParams(-1, -2))
+        gap(container, 8)
         val number = text("", 13f, muted)
         container.addView(number)
+        gap(container, 6)
         val rows = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        val scrolling = ScrollView(this).apply { addView(rows) }
+        val scrolling = ScrollView(this).apply { addView(rows); isFillViewport = false }
         container.addView(scrolling, LinearLayout.LayoutParams(-1, (resources.displayMetrics.heightPixels * 0.48f).toInt()))
-        val summaries = mutableMapOf<String, TextView>()
-        fun refreshSummaries() {
-            for ((pkg, summary) in summaries) {
-                summary.text = when (OverlayVisibility.forApp(pkg, chosen)) {
-                    OverlayVisibility.CLOCK_AND_INDICATORS -> "Часы и индикаторы"
-                    OverlayVisibility.INDICATORS_ONLY -> "Только индикаторы"
+        data class RuleCard(val header: View, val arrow: TextView, val summary: LinearLayout, val details: LinearLayout, val card: LinearLayout)
+        val cards = mutableMapOf<String, RuleCard>()
+        fun current(pkg: String) = chosen[pkg] ?: 0
+        fun saveMask(pkg: String, mask: Int) {
+            if (mask == 0) chosen.remove(pkg) else chosen[pkg] = mask
+        }
+        fun refreshSummary(pkg: String) {
+            val item = cards[pkg] ?: return
+            item.summary.removeAllViews()
+            val hidden = elements.filter { AppVisibilityRules.hidden(current(pkg), it) }
+            item.summary.contentDescription = if (hidden.isEmpty()) "Все элементы разрешены" else
+                "Скрываются: " + hidden.joinToString { it.label }
+            if (hidden.isEmpty()) item.summary.addView(text("Все элементы разрешены", 12f, muted))
+            else {
+                // Three compact rows at most; no horizontal clipping on narrow settings screens.
+                hidden.chunked(5).forEach { group ->
+                    val line = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+                    for (element in group) line.addView(ruleIcon(element, true, 18))
+                    item.summary.addView(line)
+                }
+                item.summary.addView(text("Скрыто: ${hidden.size}", 11f, accent))
+            }
+            number.text = "Настроено: ${chosen.size}  ·  Найдено: ${rows.childCount}"
+        }
+        fun setExpanded(pkg: String?) {
+            expanded?.let { old ->
+                cards[old]?.let { item ->
+                    item.details.removeAllViews(); item.details.visibility = View.GONE
+                    item.arrow.text = "⌄"
+                    item.card.background = shape(surface, 16, if (current(old) and availableMask != 0) accent else outline)
                 }
             }
-            number.text = "Выбрано: ${chosen.size}  ·  Найдено: ${rows.childCount}"
-        }
-        fun display(term: String) {
-            rows.removeAllViews()
-            summaries.clear()
-            apps.filter { it.name.contains(term, true) || it.pkg.contains(term, true) }.forEach { app ->
-                val row = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; orientation = LinearLayout.HORIZONTAL }
-                row.addView(ImageView(this).apply {
-                    if (app.icon != null) setImageDrawable(app.icon)
-                }, LinearLayout.LayoutParams(dp(32), dp(32)).apply { rightMargin = dp(11) })
-                val label = LinearLayout(this).apply {
-                    orientation = LinearLayout.VERTICAL
-                    setPadding(0, dp(5), dp(8), dp(5))
-                    addView(text(app.name, 15f, white, true))
-                    summaries[app.pkg] = text("", 12.5f, muted).also { addView(it) }
+            expanded = pkg
+            val item = pkg?.let(cards::get) ?: return
+            item.arrow.text = "⌃"
+            item.card.background = shape(surface, 16, accent)
+            item.details.visibility = View.VISIBLE
+            val controls = mutableMapOf<OverlayElement, Switch>()
+            var bulk = false
+            for (element in elements) {
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+                    minimumHeight = dp(48)
                 }
-                row.addView(label, LinearLayout.LayoutParams(0, -2, 1f))
-                val checked = CheckBox(dialogs.context).apply {
-                    isChecked = app.pkg in chosen
-                    setOnCheckedChangeListener { _, isChecked ->
-                        if (isChecked) chosen.add(app.pkg) else chosen.remove(app.pkg)
-                        refreshSummaries()
+                row.addView(ruleIcon(element, false, 24))
+                row.addView(text(element.label, 14f, white), LinearLayout.LayoutParams(0, -2, 1f))
+                val toggle = Switch(this).apply {
+                    isChecked = AppVisibilityRules.hidden(current(pkg), element)
+                    contentDescription = "Скрывать: " + element.label
+                    thumbTintList = ColorStateList.valueOf(0xFFE1F4FF.toInt())
+                    trackTintList = ColorStateList.valueOf(if (isChecked) accent else outline)
+                    setOnCheckedChangeListener { _, checked ->
+                        trackTintList = ColorStateList.valueOf(if (checked) accent else outline)
+                        if (!bulk) {
+                            saveMask(pkg, AppVisibilityRules.set(current(pkg), element, checked))
+                            refreshSummary(pkg)
+                        }
                     }
                 }
-                row.addView(checked)
-                row.setOnClickListener { checked.isChecked = !checked.isChecked }
-                row.minimumHeight = dp(56)
-                rows.addView(row, LinearLayout.LayoutParams(-1, -2))
+                controls[element] = toggle
+                row.addView(toggle)
+                row.setOnClickListener { toggle.isChecked = !toggle.isChecked }
+                item.details.addView(row)
             }
-            refreshSummaries()
+            fun bulkSet(hide: Boolean) {
+                // Preserve a saved journal rule while the journal is globally disabled.
+                saveMask(pkg, if (hide) current(pkg) or availableMask else current(pkg) and availableMask.inv())
+                bulk = true
+                for ((element, control) in controls) control.isChecked = AppVisibilityRules.hidden(current(pkg), element)
+                bulk = false
+                refreshSummary(pkg)
+            }
+            val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            actions.addView(action("Скрыть всё") { bulkSet(true) }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(6) })
+            actions.addView(action("Показать всё") { bulkSet(false) }, LinearLayout.LayoutParams(0, -2, 1f))
+            item.details.addView(actions)
+        }
+        fun display(term: String) {
+            val retain = expanded
+            expanded = null
+            rows.removeAllViews()
+            cards.clear()
+            known.values.asSequence()
+                .filter { showAdditional || it.pkg in ordinary || it.pkg in chosen }
+                .filter { it.name.contains(term, true) || it.pkg.contains(term, true) }
+                .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name })
+                .forEach { app ->
+                    val card = LinearLayout(this).apply {
+                        orientation = LinearLayout.VERTICAL
+                        setPadding(dp(12), dp(8), dp(12), dp(8))
+                        background = shape(surface, 16, if (current(app.pkg) and availableMask != 0) accent else outline)
+                    }
+                    val header = LinearLayout(this).apply {
+                        gravity = Gravity.CENTER_VERTICAL; orientation = LinearLayout.HORIZONTAL
+                        minimumHeight = dp(56)
+                    }
+                    header.addView(ImageView(this).apply {
+                        if (app.icon != null) setImageDrawable(app.icon) else setImageResource(R.drawable.ic_nav_settings)
+                    }, LinearLayout.LayoutParams(dp(36), dp(36)).apply { marginEnd = dp(10) })
+                    val label = LinearLayout(this).apply {
+                        orientation = LinearLayout.VERTICAL
+                        addView(text(app.name, 15f, white, true))
+                        addView(text(app.pkg, 11f, muted))
+                    }
+                    val summary = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+                    label.addView(summary)
+                    header.addView(label, LinearLayout.LayoutParams(0, -2, 1f))
+                    val arrow = text("⌄", 22f, accent, true)
+                    header.addView(arrow)
+                    card.addView(header)
+                    val details = LinearLayout(this).apply {
+                        orientation = LinearLayout.VERTICAL; visibility = View.GONE
+                        setPadding(0, dp(8), 0, dp(4))
+                    }
+                    card.addView(details)
+                    cards[app.pkg] = RuleCard(header, arrow, summary, details, card)
+                    header.setOnClickListener {
+                        setExpanded(if (expanded == app.pkg) null else app.pkg)
+                        if (expanded == app.pkg) card.post { card.requestRectangleOnScreen(android.graphics.Rect(0, 0, card.width, header.height), false) }
+                    }
+                    rows.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+                    refreshSummary(app.pkg)
+                }
+            number.text = "Настроено: ${chosen.size}  ·  Найдено: ${rows.childCount}"
+            if (retain != null && retain in cards) setExpanded(retain)
+        }
+        additional.setOnCheckedChangeListener { _, checked ->
+            additional.trackTintList = ColorStateList.valueOf(if (checked) accent else outline)
+            showAdditional = checked
+            if (checked && !additionalLoaded) {
+                val installed = try { pm.getInstalledApplications(0) } catch (_: Exception) { emptyList() }
+                for (info in installed) if (info.packageName !in known) {
+                    val label = try { pm.getApplicationLabel(info).toString() } catch (_: Exception) { info.packageName }
+                    val drawable = try { pm.getApplicationIcon(info) } catch (_: Exception) { null }
+                    known[info.packageName] = AppChoice(label, info.packageName, drawable)
+                }
+                additionalLoaded = true
+            }
+            display(search.text.toString())
+        }
+        manual.setOnClickListener {
+            val input = EditText(dialogs.context).apply {
+                hint = "com.autolink.carplay.app"
+                setSingleLine(true)
+                inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            }
+            val prompt = dialogs.builder().setTitle("Имя пакета")
+                .setMessage("Введите точное имя Android-пакета, даже если его нет в списке.")
+                .setView(input).setNegativeButton("Отмена", null)
+                .setPositiveButton("Добавить", null).create()
+            prompt.setOnShowListener {
+                prompt.getButton(android.content.DialogInterface.BUTTON_POSITIVE).setOnClickListener {
+                    val pkg = input.text.toString().trim()
+                    if (!VisibilityPackageName.valid(pkg)) {
+                        input.error = "Введите корректное имя пакета"
+                        return@setOnClickListener
+                    }
+                    if (pkg !in known) known[pkg] = resolveChoice(pkg)
+                    ordinary.add(pkg)
+                    search.setText(pkg)
+                    display(pkg)
+                    setExpanded(pkg)
+                    prompt.dismiss()
+                }
+            }
+            prompt.show()
         }
         display("")
         search.addTextChangedListener(object : TextWatcher {
@@ -1562,17 +1817,15 @@ class MainActivity : Activity() {
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = display(s?.toString().orEmpty())
             override fun afterTextChanged(s: Editable?) = Unit
         })
-        dialogs.builder().setTitle("Скрывать время и дату").setView(container)
+        dialogs.builder().setTitle("Правила отображения").setView(container)
             .setNegativeButton("Отмена", null)
             .setNeutralButton("Очистить") { _, _ ->
-                Prefs.putString(this, "blacklist", "")
-                sendUpdate()
-                renderSection()
+                AppVisibilityRules.save(this, emptyMap())
+                sendUpdate(); renderSection()
             }
             .setPositiveButton("Сохранить") { _, _ ->
-                Prefs.putString(this, "blacklist", chosen.sorted().joinToString("\n"))
-                sendUpdate()
-                renderSection()
+                AppVisibilityRules.save(this, chosen)
+                sendUpdate(); renderSection()
             }.show()
     }
 
@@ -1614,8 +1867,8 @@ class MainActivity : Activity() {
             addAction(box, "Восстановить из файла") { requestBackupImport() }
         }
         card("Журнал отладки") { box ->
-            settingSwitch(box, "Логирование", "Запуск, оверлей и каждое измерение пробега и моточасов", DiagnosticLog.ENABLED_KEY, false) { enabled ->
-                if (enabled) DiagnosticLog.record(this, "app", "logging_enabled")
+            settingSwitch(box, "Логирование", "Запуск, состояние оверлеев и медиаполоски, контраст, ошибки со стеком, аварии, пробег и моточасы. Без названий треков.", DiagnosticLog.ENABLED_KEY, false) { enabled ->
+                if (enabled) DiagnosticLog.record(this, "app", "logging_enabled", DiagnosticLog.environment(this))
             }
             addAction(box, "Экспортировать лог (.txt)") { requestLogExport() }
         }
@@ -1660,6 +1913,40 @@ class MainActivity : Activity() {
             setTag(R.id.action_control, true)
             setOnClickListener { open() }
         })
+    }
+
+    private fun showHelp() {
+        val chapters = HelpGuide.chapters
+        dialogs.builder().setTitle("Обучение · оглавление")
+            .setItems(chapters.map { it.title }.toTypedArray()) { _, index -> showHelpChapter(index) }
+            .setNegativeButton("Закрыть", null).show()
+    }
+
+    private fun showHelpChapter(index: Int) {
+        val chapters = HelpGuide.chapters
+        val chapter = chapters.getOrNull(index) ?: return
+        val body = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), dp(20))
+        }
+        body.addView(text("Глава "+(index+1)+" из "+chapters.size, 13f, muted))
+        for (entry in chapter.entries) {
+            gap(body, 14)
+            body.addView(text(entry.title, 16f, accent, true))
+            gap(body, 4)
+            body.addView(text(entry.description, 15f, white).apply {
+                setTextIsSelectable(true)
+                setLineSpacing(dp(3).toFloat(), 1f)
+            })
+        }
+        val scroll = ScrollView(this).apply { addView(body) }
+        val builder = dialogs.builder().setTitle(chapter.title).setView(scroll)
+            .setNegativeButton("Оглавление") { _, _ -> showHelp() }
+            .setNeutralButton("Закрыть", null)
+        if (index < chapters.lastIndex) {
+            builder.setPositiveButton("Далее") { _, _ -> showHelpChapter(index+1) }
+        }
+        builder.show()
     }
 
     private fun showAuthorSupport() {
@@ -1849,6 +2136,110 @@ class MainActivity : Activity() {
         }
     }
 
+    private var manualNetworkRound: WhitelistCheck.Round? = null
+    private var manualNetworkThread: Thread? = null
+    private var pendingNetworkReport: String? = null
+    private fun runNetworkCheck() {
+        if (manualNetworkRound != null) {
+            Toast.makeText(this, "Проверка уже выполняется", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val app = applicationContext
+        val round = WhitelistCheck.Round(app, WhitelistCheck.select(app))
+        manualNetworkRound = round
+        val progress = dialogs.builder().setTitle("Диагностика сети")
+            .setMessage("Выполняются обычный и чувствительный алгоритмы…")
+            .setNegativeButton("Отмена") { _, _ -> round.cancel(); manualNetworkThread?.interrupt() }
+            .setCancelable(false).create()
+        progress.show()
+        progress.window?.setLayout(minOf(settingsWindowSize().x * 9 / 10, dp(840)), android.view.WindowManager.LayoutParams.WRAP_CONTENT)
+        manualNetworkThread = Thread({
+            val normal = round.run(WhitelistMode.NORMAL)
+            val sensitive = round.run(WhitelistMode.SENSITIVE, true)
+            val reportText = "Сравнительная диагностика\n" +
+                "Обычный: " + normal.raw.label + " (" + normal.results.size + " адресов; " + normal.elapsedMs + " мс)\n" +
+                "Чувствительный: " + sensitive.raw.label + " (" + sensitive.results.size + " адресов; " + sensitive.elapsedMs + " мс)\n" +
+                (if (normal.raw == sensitive.raw) "Результаты совпадают" else "Результаты различаются") +
+                "\n\n" + normal.text() + "\n\n" + sensitive.text()
+            if (!round.cancelled && DiagnosticLog.enabled(app)) {
+                for (report in listOf(normal, sensitive)) {
+                    DiagnosticLog.record(app,"whitelist","manual_cycle",report.mode.name + " " + report.raw.name +
+                        " | " + report.results.joinToString(" | ") { it.line() })
+                }
+            }
+            runOnUiThread {
+                if (manualNetworkRound === round) {
+                    manualNetworkRound = null
+                    manualNetworkThread = null
+                    if (!isDestroyed && !isFinishing) {
+                        progress.dismiss()
+                        if (!round.cancelled) showNetworkReport(reportText)
+                    }
+                }
+            }
+        },"Cityray-manual-network").apply { start() }
+    }
+
+    private fun showNetworkReport(report: String) {
+        val ctx = dialogs.context
+        val bounds = settingsWindowSize()
+        val content = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16),dp(8),dp(16),dp(12))
+        }
+        val body = TextView(ctx).apply {
+            text = report
+            textSize = 15f
+            setTextColor(white)
+            setTextIsSelectable(true)
+            setLineSpacing(dp(2).toFloat(),1f)
+        }
+        val scroll = ScrollView(ctx).apply { addView(body) }
+        content.addView(scroll, LinearLayout.LayoutParams(-1, minOf(bounds.y * 46 / 100, dp(480))))
+        val actions = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
+        content.addView(actions, LinearLayout.LayoutParams(-1,-2))
+        val dialog = dialogs.builder().setTitle("Диагностика сети").setView(content).create()
+        fun action(label: String, callback: () -> Unit) {
+            val button = Button(ctx).apply {
+                text = label; textSize = 14f; isAllCaps = false
+                minWidth = 0; minimumWidth = 0
+                setPadding(dp(3),0,dp(3),0)
+                setOnClickListener { callback() }
+            }
+            actions.addView(button,LinearLayout.LayoutParams(0,-2,1f))
+        }
+        action("Копировать") {
+            getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("Cityray network report", report))
+            Toast.makeText(this, "Отчёт скопирован", Toast.LENGTH_SHORT).show()
+        }
+        action("Сохранить") { saveNetworkReport(report) }
+        action("Закрыть") { dialog.dismiss() }
+        dialog.show()
+        dialog.window?.setLayout(minOf(bounds.x * 9 / 10,dp(840)),android.view.WindowManager.LayoutParams.WRAP_CONTENT)
+    }
+
+    @Suppress("DEPRECATION")
+    private fun saveNetworkReport(report: String) {
+        val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.ROOT).format(Date())
+        val name = "Cityray-network-" + stamp + ".txt"
+        if (Build.VERSION.SDK_INT >= 29) {
+            runLogExport { app ->
+                saveDocumentToDownloads(app, name, "text/plain") { it.write(report.toByteArray(Charsets.UTF_8)) }
+                "Отчёт сохранён в Загрузки"
+            }
+        } else {
+            pendingNetworkReport = report
+            try {
+                startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE); type = "text/plain"; putExtra(Intent.EXTRA_TITLE,name)
+                },REQUEST_NETWORK_REPORT)
+            } catch (_: android.content.ActivityNotFoundException) {
+                pendingNetworkReport = null
+                Toast.makeText(this,"Файловый менеджер недоступен; используйте копирование",Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
     @Suppress("DEPRECATION")
     private fun requestLogExport() {
         if (!DiagnosticLog.hasData(this)) {
@@ -1999,6 +2390,17 @@ class MainActivity : Activity() {
     @Deprecated("Activity result callback used with platform Activity")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQUEST_NETWORK_REPORT) {
+            val report = pendingNetworkReport
+            pendingNetworkReport = null
+            val uri = data?.data
+            if (resultCode == RESULT_OK && uri != null && report != null) runLogExport { app ->
+                val output = app.contentResolver.openOutputStream(uri,"wt") ?: throw java.io.IOException()
+                output.use { it.write(report.toByteArray(Charsets.UTF_8)) }
+                "Отчёт сохранён"
+            }
+            return
+        }
         if (requestCode == REQUEST_IMPORT_FONT) {
             if (resultCode == RESULT_OK) data?.data?.let(::importFont)
             return
@@ -2121,6 +2523,8 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        manualNetworkRound?.cancel()
+        manualNetworkThread?.interrupt()
         permissionSetupDialog?.dismiss()
         ticker.removeCallbacksAndMessages(null)
         journalPrefs.unregisterOnSharedPreferenceChangeListener(journalContentsChanged)

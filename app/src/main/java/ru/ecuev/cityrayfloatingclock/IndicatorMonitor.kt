@@ -12,9 +12,6 @@ import android.content.pm.PackageManager
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
-import android.net.ConnectivityManager
-import android.net.NetworkCapabilities
-import android.net.wifi.SupplicantState
 import android.net.wifi.WifiManager
 import android.os.SystemClock
 import android.util.Log
@@ -24,19 +21,48 @@ internal class IndicatorMonitor(
     private val context: Context,
     private val onChange: (Map<Indicator, SignalState>) -> Unit
 ) {
-    private val wifi by lazy { context.applicationContext.getSystemService(WifiManager::class.java) }
-    private val networks by lazy { context.getSystemService(ConnectivityManager::class.java) }
     private val bluetooth by lazy { context.getSystemService(BluetoothManager::class.java) }
     private val location by lazy { context.getSystemService(LocationManager::class.java) }
+    private var wifiRegistered = false
     private var bluetoothLink = false
     private var bluetoothRegistered = false
     private var gpsListening = false
     private var lastFix: Long? = null
     private var lastGpsAttempt: Long? = null
     private var active = false
+    private var gpsBackoff = 30_000L
+    private var lastGpsState: SignalState? = null
+    private var lastGpsReason = ""
+    private fun gpsLog(event: String, detail: String) = DiagnosticLog.record(context,"gps",event,detail)
+    private fun freshFix(fix: Location): Long? {
+        val t = fix.elapsedRealtimeNanos / 1_000_000L
+        return t.takeIf { fix.provider == LocationManager.GPS_PROVIDER && SystemClock.elapsedRealtime()-it in 0..12_000L }
+    }
 
     var states: Map<Indicator, SignalState> = emptyMap()
         private set
+
+    private val wifiReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (wifiRegistered) refresh(active)
+        }
+    }
+
+    private fun setWifiObserver(enabled: Boolean) {
+        if (enabled == wifiRegistered) return
+        if (enabled) {
+            wifiRegistered = readSignal {
+                val filter = IntentFilter(WifiManager.WIFI_STATE_CHANGED_ACTION)
+                filter.addAction(WifiManager.NETWORK_STATE_CHANGED_ACTION)
+                filter.addAction(WifiManager.SUPPLICANT_STATE_CHANGED_ACTION)
+                context.registerReceiver(wifiReceiver, filter)
+                true
+            } == true
+        } else {
+            wifiRegistered = false
+            readSignal { context.unregisterReceiver(wifiReceiver) }
+        }
+    }
 
     private val bluetoothReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -60,7 +86,9 @@ internal class IndicatorMonitor(
     private val gpsListener = object : LocationListener {
         override fun onLocationChanged(fix: Location) {
             if (!gpsListening) return
-            lastFix = fix.elapsedRealtimeNanos / 1_000_000L
+            val t = freshFix(fix) ?: return
+            lastFix = t
+            gpsBackoff = 30_000L
             refresh(active)
         }
 
@@ -72,10 +100,15 @@ internal class IndicatorMonitor(
 
     fun refresh(interactive: Boolean, retryGps: Boolean = false) {
         active = interactive
+        setWifiObserver(Indicator.WIFI.isEnabled(context))
         setBluetoothObserver(Indicator.BLUETOOTH.isEnabled(context))
         val gpsEnabled = Indicator.GPS.isEnabled(context) &&
             readSignal { location?.isProviderEnabled(LocationManager.GPS_PROVIDER) } == true
-        updateGps(interactive && gpsEnabled && canUseGps(context), retryGps)
+        val allowed = canUseGps(context)
+        val reason = "interactive=$interactive provider=$gpsEnabled fine=$allowed background="+
+            (android.os.Build.VERSION.SDK_INT < 29 || context.checkSelfPermission(Manifest.permission.ACCESS_BACKGROUND_LOCATION)==PackageManager.PERMISSION_GRANTED)
+        if(reason!=lastGpsReason){lastGpsReason=reason;gpsLog("conditions",reason)}
+        updateGps(interactive && gpsEnabled && allowed, retryGps)
         if (!gpsEnabled) lastFix = null
 
         val next = buildMap {
@@ -90,22 +123,18 @@ internal class IndicatorMonitor(
                 })
             }
         }
+        val gpsState = next[Indicator.GPS]
+        if (gpsState != lastGpsState) {
+            lastGpsState = gpsState
+            gpsLog("state", "state=$gpsState listening=$gpsListening ageMs="+(lastFix?.let { SystemClock.elapsedRealtime()-it } ?: -1))
+        }
         if (next != states) {
             states = next
             onChange(next)
         }
     }
 
-    private fun wifiState(): SignalState {
-        if (readSignal { wifi?.isWifiEnabled } != true) return SignalState.OFF
-        val connected = readSignal {
-            val manager = networks
-            manager?.allNetworks?.any { network ->
-                manager.getNetworkCapabilities(network)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
-            }
-        } == true || readSignal { wifi?.connectionInfo?.supplicantState } == SupplicantState.COMPLETED
-        return if (connected) SignalState.CONNECTED else SignalState.ON
-    }
+    private fun wifiState(): SignalState = WifiAssociation.read(context)
 
     private fun bluetoothState(): SignalState {
         val adapter = readSignal { bluetooth?.adapter } ?: return SignalState.OFF
@@ -135,33 +164,46 @@ internal class IndicatorMonitor(
 
     private fun updateGps(enabled: Boolean, retry: Boolean) {
         if (!enabled) {
-            if (gpsListening) readSignal { location?.removeUpdates(gpsListener) }
+            if (gpsListening) { readSignal { location?.removeUpdates(gpsListener) };gpsLog("unsubscribe","inactive") }
             gpsListening = false
             lastFix = null
             lastGpsAttempt = null
+            gpsBackoff = 30_000L
             return
         }
-        if (gpsListening) return
         val now = SystemClock.elapsedRealtime()
         val previous = lastGpsAttempt
-        if (!retry && previous != null && now - previous < 10_000L) return
+        if(gpsListening) {
+            val cached = readSignal { location?.getLastKnownLocation(LocationManager.GPS_PROVIDER) }?.let(::freshFix)
+            if(cached != null && cached > (lastFix ?: -1L)) lastFix = cached
+            val reference = maxOf(lastFix ?: 0L, previous ?: 0L)
+            if(now-reference < gpsBackoff) return
+            gpsLog("resubscribe","no fresh fix ageMs="+(now-reference)+" backoffMs=$gpsBackoff")
+            readSignal { location?.removeUpdates(gpsListener) }
+            gpsListening = false
+            gpsBackoff = (gpsBackoff*2).coerceAtMost(120_000L)
+        } else if (previous != null && now - previous < 10_000L) return
         lastGpsAttempt = now
         gpsListening = readSignal {
             val manager = location ?: return@readSignal false
             manager.requestLocationUpdates(LocationManager.GPS_PROVIDER, 2_000L, 0f, gpsListener)
+            manager.getLastKnownLocation(LocationManager.GPS_PROVIDER)?.let(::freshFix)?.let { lastFix = it }
             true
         } == true
+        gpsLog("subscribe","success=$gpsListening retry=$retry backoffMs=$gpsBackoff")
     }
 
     fun close() {
         updateGps(false, false)
         setBluetoothObserver(false)
+        setWifiObserver(false)
     }
 
     private inline fun <T> readSignal(block: () -> T): T? = try {
         block()
     } catch (error: SecurityException) {
         Log.d("CityrayIndicators", "Indicator data unavailable", error)
+        DiagnosticLog.error(context,"indicator","permission_denied",error)
         null
     } catch (error: IllegalArgumentException) {
         Log.d("CityrayIndicators", "Indicator source unavailable", error)

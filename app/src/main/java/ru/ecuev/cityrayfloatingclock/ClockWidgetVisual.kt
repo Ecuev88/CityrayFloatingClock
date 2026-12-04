@@ -22,10 +22,12 @@ internal class ClockWidgetVisual(
 ) {
     private val metrics = context.resources.displayMetrics
     private val typeface = ClockFonts.typeface(context)
-    private val shadow = Prefs.integer(context, "shadowColor", 0x99000000.toInt())
-    private val radius = Prefs.integer(context, "shadowRadius", 4).coerceIn(0, 24).toFloat()
-    private val dx = Prefs.integer(context, "shadowX", 1).coerceIn(-24, 24).toFloat()
-    private val dy = Prefs.integer(context, "shadowY", 1).coerceIn(-24, 24).toFloat()
+    private val effect = ElementShadow.read(context, ElementShadow.WIDGET)
+    private val shadow = effect.color
+    private val radius = effect.blur.toFloat()
+    private val spread = effect.width.toFloat()
+    private val dx = effect.x.toFloat()
+    private val dy = effect.y.toFloat()
     private val opacity = Prefs.integer(context, "opacity", 100).coerceIn(10, 100)
     private val badgesFirst = Prefs.boolean(context, JournalIndicators.BEFORE_CLOCK, true)
     private val stacked = Prefs.boolean(context, JournalIndicators.STACKED, true)
@@ -33,8 +35,8 @@ internal class ClockWidgetVisual(
     private val natural by lazy { Artwork(1f) }
 
     private inner class Artwork(private val scale: Float) {
-        private val overflowX = ceil((radius + abs(dx)) * scale).toInt() + 1
-        private val overflowY = ceil((radius + abs(dy)) * scale).toInt() + 1
+        private val overflowX = ceil((radius + spread + abs(dx)) * scale).toInt() + 1
+        private val overflowY = ceil((radius + spread + abs(dy)) * scale).toInt() + 1
         val gap = pixels(5)
         val face = LinearLayout(context).apply {
             orientation = if (dateBelow) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
@@ -93,7 +95,7 @@ internal class ClockWidgetVisual(
             setTextSize(TypedValue.COMPLEX_UNIT_PX, sizePx)
             typeface = this@ClockWidgetVisual.typeface
             setTextColor(settings.textColor)
-            setShadowLayer(radius * scale, dx * scale, dy * scale, shadow)
+            applyClockShadow(radius * scale, dx * scale, dy * scale, shadow, spread * scale)
         }
 
         private fun pixels(dp: Int) = (dp * metrics.density * scale).roundToInt()

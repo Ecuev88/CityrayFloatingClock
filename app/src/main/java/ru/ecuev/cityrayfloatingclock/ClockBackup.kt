@@ -28,9 +28,14 @@ class ClockApplication : Application() {
     }
     override fun onCreate() {
         super.onCreate()
+        DiagnosticLog.installCrashHandler(this)
+        if (DiagnosticLog.enabled(this)) DiagnosticLog.record(this, "app", "process_started", DiagnosticLog.environment(this))
         runCatching { ClockBackup.recover(this) }.onFailure {
             Log.e("CityrayClock", "Could not recover interrupted backup import", it)
+            DiagnosticLog.error(this, "backup", "recovery_failed", it)
         }
+        ElementShadow.migrateWidget(this)
+        ElementShadow.migrateDate(this)
         ClockMediaListener.syncComponent(this, MediaStripSettings.enabled(this))
         Prefs.storage(this).registerOnSharedPreferenceChangeListener(mediaComponentChanges)
         ClockWidgets.setup(this)
@@ -48,14 +53,14 @@ internal object ClockBackup {
 
     private enum class Kind { BOOLEAN, INT, LONG, TEXT, ARRAY }
     private val settings = buildMap {
-        for (key in listOf("autoStart", "overlayEnabled", "showDate", ClockWidgetSettings.SHOW_DATE, ClockTapArea.SHOW_BORDER, "movable", "snapTop", "autoContrast",
-            "screenContrast", MediaStripSettings.ENABLED, MediaStripSettings.HIDE_IDLE, MediaStripSettings.SHOW_ICON, MediaStripSettings.MOVABLE, WhitelistMonitor.ENABLED, JournalStore.ENABLED_KEY, DiagnosticLog.ENABLED_KEY, JournalIndicators.SHOW_LABELS,
+        for (key in listOf("autoStart", "overlayEnabled", "showTime", "showDate", ClockWidgetSettings.SHOW_DATE, ClockTapArea.SHOW_BORDER, "movable", "snapTop", "autoContrast",
+            "screenContrast", MediaStripSettings.ENABLED, MediaStripSettings.TWO_LINES, MediaStripSettings.SHOW_PLAYER, MediaStripSettings.SHOW_STATUS, MediaStripSettings.HIDE_IDLE, MediaStripSettings.SHOW_ICON, MediaStripSettings.MOVABLE, WhitelistMonitor.ENABLED, JournalStore.ENABLED_KEY, DiagnosticLog.ENABLED_KEY, JournalIndicators.SHOW_LABELS,
             JournalIndicators.BEFORE_CLOCK, JournalIndicators.STACKED) + Indicator.entries.map { it.visibilityKey } +
             JournalSymbol.entries.map { it.visibilityKey } + TemperatureKind.entries.flatMap { listOf(it.enabled, it.autoContrast, it.movable) }) {
             put(key, Kind.BOOLEAN)
         }
         for (key in listOf(ClockWidgetSettings.TIME_SIZE, ClockWidgetSettings.DATE_SIZE, ClockWidgetSettings.TEXT_COLOR,
-            "x", "y", "snapDistance", ClockTapArea.HEIGHT, ClockTapArea.SIDE, "timeSize", "dateSize", "shadowRadius", "shadowX", "shadowY",
+            "x", "y", "snapDistance", ClockTapArea.HEIGHT, ClockTapArea.SIDE, "timeSize", "dateSize", "shadowRadius", SHADOW_WIDTH, "shadowX", "shadowY",
             "opacity", "timeColor", "dateColor", "shadowColor", "settingsMenuScale", Indicator.SIZE, IndicatorPosition.LEGACY_X, IndicatorPosition.LEGACY_Y,
             Indicator.LEGACY_SPACING, Indicator.WHITELIST_WARNING_COLOR, JournalIndicators.SIZE, JournalIndicators.SPACING,
             MediaStripSettings.WIDTH, MediaStripSettings.SIZE, MediaStripSettings.COLOR, MediaStripSettings.BACKGROUND,
@@ -63,13 +68,13 @@ internal object ClockBackup {
             MediaStripSettings.BG_ALPHA, MediaStripSettings.BORDER_ALPHA, MediaStripSettings.ICON_SIZE, MediaStripSettings.ICON_GAP,
             MediaStripSettings.PADDING, MediaStripSettings.SPEED,
             MediaStripSettings.position.x, MediaStripSettings.position.y) +
-            IndicatorLocations.keys.flatMap { listOf(it.x, it.y) } +
+            ElementShadow.keys + IndicatorLocations.keys.flatMap { listOf(it.x, it.y) } +
             TemperatureKind.entries.flatMap { listOf(it.style, it.iconSize, it.textSize, it.iconColor, it.textColor, it.position.x, it.position.y) } +
             JournalSymbol.entries.map { it.colorKey } +
             Indicator.entries.flatMap { indicator -> SignalState.entries.map { indicator.colorKey(it) } }) {
             put(key, Kind.INT)
         }
-        for (key in listOf(ClockWidgetSettings.DATE_POSITION, "appPalette", "font", "blacklist", "clockTapAction", Indicator.ORDER_KEY)) {
+        for (key in listOf(ClockWidgetSettings.DATE_POSITION, "appPalette", "font", AppVisibilityRules.LEGACY, AppVisibilityRules.KEY, "clockTapAction", Indicator.ORDER_KEY)) {
             put(key, Kind.TEXT)
         }
     }
@@ -245,6 +250,7 @@ internal object ClockBackup {
         }
         try {
             applyDocument(backup.content, stores)
+            ElementShadow.migrateDate(context)
         } catch (error: Exception) {
             recover(context)
             throw error

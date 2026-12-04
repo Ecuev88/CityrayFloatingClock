@@ -38,17 +38,59 @@ internal object DiagnosticLog {
 
     fun enabled(context: Context) = Prefs.boolean(context, ENABLED_KEY, false)
 
-    fun record(context: Context, source: String, event: String, detail: String = "") {
+    fun installCrashHandler(context: Context) {
+        val app = context.applicationContext
+        val previous = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, failure ->
+            try { error(app, "crash", "uncaught", failure, "thread="+thread.name) }
+            catch (_: Throwable) { }
+            finally {
+                if (previous != null) previous.uncaughtException(thread, failure)
+                else { android.os.Process.killProcess(android.os.Process.myPid()); kotlin.system.exitProcess(10) }
+            }
+        }
+    }
+
+    fun environment(context: Context): String {
+        val am = context.getSystemService(android.app.ActivityManager::class.java)
+        val info = android.app.ActivityManager.MemoryInfo()
+        am?.getMemoryInfo(info)
+        val dm = context.resources.displayMetrics
+        return "build="+Build.DISPLAY+" · sdk="+Build.VERSION.SDK_INT+
+            " · display="+dm.widthPixels+"x"+dm.heightPixels+" density="+dm.densityDpi+
+            " · overlay="+android.provider.Settings.canDrawOverlays(context)+
+            " · memoryAvailMB="+info.availMem/(1024*1024)+" · lowMemory="+info.lowMemory+
+            " · heapUsedMB="+(Runtime.getRuntime().totalMemory()-Runtime.getRuntime().freeMemory())/(1024*1024)
+    }
+
+    private fun safe(detail: String): String = detail
+        .replace(Regex("(?i)https?://[^\\s]+"), "[url]")
+        .replace(Regex("(?i)(password|token|secret|authorization|cookie|ssid|bssid)\\s*[:=]\\s*[^\\s,;]+"), "$1=[redacted]")
+        .replace('\r', ' ').replace('\n', '↵')
+
+    fun error(context: Context, source: String, event: String, failure: Throwable, detail: String = "") {
+        if (!enabled(context)) return
+        val writer = java.io.StringWriter()
+        failure.printStackTrace(java.io.PrintWriter(writer))
+        append(context, source, event, detail+" · "+writer.toString(), 24_000)
+    }
+
+    fun record(context: Context, source: String, event: String, detail: String = "") =
+        append(context, source, event, detail, 1600)
+
+    private fun append(context: Context, source: String, event: String, detail: String, limit: Int) {
         if (!enabled(context)) return
         synchronized(lock) {
             if (!enabled(context)) return
             val current = file(context, 0)
             val timestamp = utcFormat.format(Date())
-            val suffix = if (detail.isBlank()) "" else " · " + detail.replace('\n', ' ').replace('\r', ' ').take(1600)
-            val line = "$timestamp  $source  $event$suffix\n".toByteArray(Charsets.UTF_8)
+            val suffix = if (detail.isBlank()) "" else " · " + safe(detail).take(limit)
+            val elapsed = android.os.SystemClock.elapsedRealtime()
+            val line = "$timestamp  elapsed_ms=$elapsed  thread="+Thread.currentThread().name+"  $source  $event$suffix\n"
+            val bytes = line.toByteArray(Charsets.UTF_8)
             try {
-                if (current.length() + line.size > FILE_SIZE && !rotate(context)) return
-                current.appendBytes(line)
+                if (current.length() + bytes.size > FILE_SIZE && !rotate(context)) return
+                current.appendBytes(bytes)
             } catch (_: java.io.IOException) {
                 android.util.Log.w("CityrayClock", "Could not write diagnostic log")
             }
@@ -92,7 +134,7 @@ internal object DiagnosticLog {
         val version = context.packageManager.getPackageInfo(context.packageName, 0).versionName
         val header = "Cityray Floating Clock $version · Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})\n" +
             "${Build.MANUFACTURER} ${Build.MODEL} · Events in UTC · elapsed_ms since Android boot · mode: -1 unknown, 0 stopped, 1 running\n\n"
-        destination.write(header.toByteArray(Charsets.UTF_8))
+        destination.write((header + "Состояние при экспорте: " + environment(context) + "\n\n").toByteArray(Charsets.UTF_8))
         snapshot.forEach { destination.write(it) }
     }
 }

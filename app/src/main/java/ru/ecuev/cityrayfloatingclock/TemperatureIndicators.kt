@@ -22,6 +22,7 @@ internal enum class TemperatureKind(val label: String, val shortLabel: String, v
     val textColor get() = "$prefix.textColor"
     val movable get() = "$prefix.movable"
     val autoContrast get() = "$prefix.autoContrast"
+    val shadowPrefix get() = "$prefix.shadow."
     val position get() = IndicatorPosition.Keys(prefix)
     fun isEnabled(c: Context) = Prefs.boolean(c, enabled, false)
     fun style(c: Context) = Prefs.integer(c,style,0).coerceIn(0,2)
@@ -90,11 +91,27 @@ internal class TemperatureMonitor(private val context: Context, private val chan
     }
 }
 
-/** Draws the three approved styles without bitmaps. All sizes are independent. */
+/** Draws three vector styles with an optional cached shadow mask. All sizes are independent. */
 internal class TemperatureBadge(context: Context, val kind: TemperatureKind): View(context) {
     private val p=Paint(Paint.ANTI_ALIAS_FLAG)
     private var value: Int?=null
     private var darkText: Boolean?=null
+    private var effect = ElementShadow.read(context, kind.shadowPrefix)
+    private var shadowBitmap: Bitmap? = null
+    private data class ShadowKey(val width: Int, val height: Int, val reading: Int,
+        val style: Int, val iconSize: Float, val textSize: Float, val ink: Int, val text: Int,
+        val effect: ElementShadow)
+    private var shadowKey: ShadowKey? = null
+    private val bitmapPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    private fun releaseShadow() {
+        // The hardware renderer may still hold the previous bitmap in a display list.
+        shadowBitmap = null
+        shadowKey = null
+    }
+    override fun onDetachedFromWindow() {
+        releaseShadow()
+        super.onDetachedFromWindow()
+    }
     private val density get()=resources.displayMetrics.density
     private val iconPx get()=Prefs.integer(context,kind.iconSize,24).coerceIn(10,64)*density
     private val textPx get()=Prefs.integer(context,kind.textSize,18).coerceIn(10,64)*density
@@ -103,15 +120,21 @@ internal class TemperatureBadge(context: Context, val kind: TemperatureKind): Vi
     fun update(reading: Int?, polarity: Boolean?) {
         if(value==reading && darkText==polarity) return
         value=reading; darkText=polarity
+        if (reading == null) releaseShadow()
         contentDescription=kind.label+": "+(reading?.let(TemperatureMath::label)?:"нет данных")
         invalidate()
     }
-    fun applyStyle() { requestLayout();invalidate() }
+    fun applyStyle() {
+        val next = ElementShadow.read(context, kind.shadowPrefix)
+        if (effect != next) { effect = next; releaseShadow() }
+        requestLayout();invalidate()
+    }
     override fun onMeasure(w: Int,h: Int) {
         val prefix=prefixWidth()
         p.textSize=textPx;p.typeface=Typeface.DEFAULT
-        val width=ceil(prefix+gap+p.measureText("−100°")+2*density).toInt()
-        val height=ceil(max(iconPx,textPx*1.25f)+2*density).toInt()
+        val pad = effect.padding
+        val width=ceil(prefix+gap+p.measureText("−100°")+2*density).toInt()+2*pad
+        val height=ceil(max(iconPx,textPx*1.25f)+2*density).toInt()+2*pad
         setMeasuredDimension(resolveSize(width,w),resolveSize(height,h))
     }
     private fun line(c: Canvas,x1:Float,y1:Float,x2:Float,y2:Float) = c.drawLine(x1,y1,x2,y2,p)
@@ -128,8 +151,43 @@ internal class TemperatureBadge(context: Context, val kind: TemperatureKind): Vi
         val contrast=darkText.takeIf{Prefs.boolean(context,kind.autoContrast,true)}
         val ink=adaptiveIndicatorColor(Prefs.integer(context,kind.iconColor,Color.WHITE),contrast)
         val color=adaptiveIndicatorColor(Prefs.integer(context,kind.textColor,kind.defaultColor),contrast)
-        val mid=height/2f
-        val style=kind.style(context)
+        val pad = effect.padding
+        val style = kind.style(context)
+        if (pad > 0 && width > 2*pad && height > 2*pad) {
+            val key = ShadowKey(width, height, reading, style, iconPx, textPx, ink, color, effect)
+            if (shadowKey != key) {
+                releaseShadow()
+                // Rebuild only on reading, appearance or size changes, not on every draw.
+                val base = Bitmap.createBitmap(width,height,Bitmap.Config.ARGB_8888)
+                val bc = Canvas(base)
+                bc.translate(pad.toFloat(),pad.toFloat())
+                drawGlyph(bc,reading,ink,color,style,height-2*pad)
+                val alpha = base.extractAlpha()
+                val spread = Bitmap.createBitmap(width,height,Bitmap.Config.ARGB_8888)
+                val sc = Canvas(spread)
+                val pen = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = Color.BLACK }
+                sc.drawBitmap(alpha,0f,0f,pen)
+                if(effect.width>0) for(i in 0 until 16) {
+                    val angle=i*Math.PI/8
+                    sc.drawBitmap(alpha,(kotlin.math.cos(angle)*effect.width).toFloat(),(kotlin.math.sin(angle)*effect.width).toFloat(),pen)
+                }
+                val offsets=IntArray(2)
+                val blurPen=Paint().apply { if(effect.blur>0) maskFilter=BlurMaskFilter(effect.blur.toFloat(),BlurMaskFilter.Blur.NORMAL) }
+                val blurred=spread.extractAlpha(blurPen,offsets)
+                val result=Bitmap.createBitmap(width,height,Bitmap.Config.ARGB_8888)
+                Canvas(result).drawBitmap(blurred,(offsets[0]+effect.x).toFloat(),(offsets[1]+effect.y).toFloat(),Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color=effect.color })
+                base.recycle();alpha.recycle();spread.recycle();blurred.recycle()
+                shadowBitmap=result;shadowKey=key
+            }
+            shadowBitmap?.let { c.drawBitmap(it,0f,0f,bitmapPaint) }
+        }
+        val saved=c.save()
+        c.translate(pad.toFloat(),pad.toFloat())
+        drawGlyph(c,reading,ink,color,style,(height-2*pad).coerceAtLeast(1))
+        c.restoreToCount(saved)
+    }
+    private fun drawGlyph(c:Canvas, reading:Int, ink:Int, color:Int, style:Int, contentHeight:Int) {
+        val mid=contentHeight/2f
         val prefix=prefixWidth()
         if(style==2) text(c,kind.shortLabel,density,mid,iconPx*.60f,ink,true)
         else {

@@ -38,6 +38,8 @@ internal enum class Indicator(
             (Prefs.integer(context, SIZE, 18).coerceIn(10, 48) * context.resources.displayMetrics.density)
                 .roundToInt().coerceAtLeast(1)
 
+        fun windowSize(context: Context) = iconSize(context) + 2 * ElementShadow.read(context, ElementShadow.INDICATOR).padding
+
         fun legacySpacing(context: Context) =
             (Prefs.integer(context, LEGACY_SPACING, 6).coerceIn(0, 32) * context.resources.displayMetrics.density).roundToInt()
 
@@ -76,7 +78,7 @@ internal class IndicatorRow(context: Context) : LinearLayout(context) {
     }
 
     fun update(states: Map<Indicator, SignalState>, darkText: Boolean?) {
-        val size = Indicator.iconSize(context)
+        val size = Indicator.windowSize(context)
         var firstVisible = true
         for ((indicator, view) in symbols) {
             view.visibility = if (indicator.isEnabled(context)) View.VISIBLE else View.GONE
@@ -106,9 +108,22 @@ internal class IndicatorIcon(context: Context, private val indicator: Indicator)
     }
 
     private var whitelistSuspected = false
+    private var effect = ElementShadow.read(context, ElementShadow.INDICATOR)
+    private var shadowBitmap: android.graphics.Bitmap? = null
+    private var shadowKey: List<Int>? = null
+    private val maskPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    fun applyShadowStyle() {
+        val next = ElementShadow.read(context, ElementShadow.INDICATOR)
+        if (effect == next) return
+        effect = next
+        shadowKey = null
+        invalidate()
+    }
+    private var networkStatus: WhitelistEvidence.Status? = null
+    private var cellular = false
     private val warningInk = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Indicator.DEFAULT_WHITELIST_WARNING_COLOR
-        strokeWidth = 2.5f
+        strokeWidth = 3.3f
         strokeCap = Paint.Cap.ROUND
         style = Paint.Style.STROKE
     }
@@ -122,31 +137,30 @@ internal class IndicatorIcon(context: Context, private val indicator: Indicator)
         }
     }
 
-    fun setWhitelistSuspected(value: Boolean) {
-        if (indicator != Indicator.WIFI || whitelistSuspected == value) return
-        whitelistSuspected = value
-        if (value) refreshWarningColor()
+    fun setNetworkStatus(value: WhitelistEvidence.Status?, mobile: Boolean) {
+        if (indicator != Indicator.WIFI || (networkStatus == value && cellular == mobile)) return
+        networkStatus = value
+        cellular = mobile
+        whitelistSuspected = value == WhitelistEvidence.Status.FILTERED
+        if (whitelistSuspected) refreshWarningColor()
         invalidate()
     }
 
-    // White Wi-Fi with a centered warning mark. The gap is transparent, not a dark plate.
+    // Connected-state tint with a separately colored centered warning mark.
     // Separate paint leaves the normal state colors and auto-contrast untouched.
     private fun drawWhitelistWarning(canvas: Canvas) {
-        val previousColor = ink.color
-        ink.color = Color.WHITE
         for (side in 0..1) {
             val saved = canvas.save()
-            if (side == 0) canvas.clipRect(0f, 0f, 9.8f, 24f)
-            else canvas.clipRect(14.2f, 0f, 24f, 24f)
+            if (side == 0) canvas.clipRect(0f, 0f, 9.3f, 24f)
+            else canvas.clipRect(14.7f, 0f, 24f, 24f)
             canvas.drawArc(-2f, 4f, 26f, 32f, 225f, 90f, false, ink)
             canvas.drawArc(2f, 9f, 22f, 29f, 225f, 90f, false, ink)
             canvas.drawArc(6f, 14f, 18f, 26f, 225f, 90f, false, ink)
             canvas.restoreToCount(saved)
         }
-        ink.color = previousColor
         canvas.drawLine(12f, 3.8f, 12f, 15f, warningInk)
         warningInk.style = Paint.Style.FILL
-        canvas.drawCircle(12f, 20f, 1.6f, warningInk)
+        canvas.drawCircle(12f, 20f, 1.95f, warningInk)
         warningInk.style = Paint.Style.STROKE
     }
 
@@ -160,9 +174,11 @@ internal class IndicatorIcon(context: Context, private val indicator: Indicator)
     }
 
     fun update(state: SignalState, darkText: Boolean?, opensSettings: Boolean = false) {
-        val color = Prefs.integer(context, indicator.colorKey(state), indicator.defaultColor(state))
-        val stateDescription = "${indicator.label} · ${indicator.stateLabel(state)}"
-        val label = if (indicator == Indicator.WIFI && whitelistSuspected) "$stateDescription. Возможны ограничения по белым спискам" else stateDescription
+        applyShadowStyle()
+        val tintState = if (indicator == Indicator.WIFI && whitelistSuspected) SignalState.CONNECTED else state
+        val color = Prefs.integer(context, indicator.colorKey(tintState), indicator.defaultColor(tintState))
+        val stateDescription = (if (indicator == Indicator.WIFI && cellular) "Мобильная сеть" else indicator.label) + " · " + indicator.stateLabel(state)
+        val label = if (indicator == Indicator.WIFI && networkStatus != null) stateDescription + ". " + networkStatus?.label else stateDescription
         val description = if (opensSettings) "$label. Открыть настройки" else label
         if (contentDescription != description) contentDescription = description
         if (indicator == Indicator.WIFI) refreshWarningColor()
@@ -177,8 +193,43 @@ internal class IndicatorIcon(context: Context, private val indicator: Indicator)
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
+        val pad = effect.padding
+        val size = (minOf(width,height)-2*pad).coerceAtLeast(1)
+        if (pad > 0) {
+            val key = listOf(size, pad, effect.width,effect.blur,effect.x,effect.y,effect.color,ink.color,warningInk.color,if(whitelistSuspected) 1 else 0)
+            if (shadowKey != key) {
+                shadowBitmap?.recycle()
+                val base = android.graphics.Bitmap.createBitmap(size+2*pad,size+2*pad,android.graphics.Bitmap.Config.ARGB_8888)
+                val c = Canvas(base)
+                c.translate(pad.toFloat(),pad.toFloat())
+                c.scale(size/24f,size/24f)
+                drawGlyph(c)
+                val alpha = base.extractAlpha()
+                val spread = android.graphics.Bitmap.createBitmap(base.width,base.height,android.graphics.Bitmap.Config.ARGB_8888)
+                val sc = Canvas(spread)
+                val pen = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.BLACK }
+                sc.drawBitmap(alpha,0f,0f,pen)
+                if(effect.width>0) for(i in 0 until 16) {
+                    val angle = i*Math.PI/8
+                    sc.drawBitmap(alpha,(kotlin.math.cos(angle)*effect.width).toFloat(),(kotlin.math.sin(angle)*effect.width).toFloat(),pen)
+                }
+                val offsets = IntArray(2)
+                val blurPen = Paint().apply { if(effect.blur>0) maskFilter=android.graphics.BlurMaskFilter(effect.blur.toFloat(),android.graphics.BlurMaskFilter.Blur.NORMAL) }
+                val blurred=spread.extractAlpha(blurPen,offsets)
+                val result=android.graphics.Bitmap.createBitmap(base.width,base.height,android.graphics.Bitmap.Config.ARGB_8888)
+                Canvas(result).drawBitmap(blurred,(offsets[0]+effect.x).toFloat(),(offsets[1]+effect.y).toFloat(),Paint(Paint.ANTI_ALIAS_FLAG).apply {color=effect.color})
+                base.recycle();alpha.recycle();spread.recycle();blurred.recycle()
+                shadowBitmap=result;shadowKey=key
+            }
+            shadowBitmap?.let { canvas.drawBitmap(it,0f,0f,maskPaint) }
+        }
         val saved = canvas.save()
-        canvas.scale(width / 24f, height / 24f)
+        canvas.translate(pad.toFloat(),pad.toFloat())
+        canvas.scale(size / 24f, size / 24f)
+        drawGlyph(canvas)
+        canvas.restoreToCount(saved)
+    }
+    private fun drawGlyph(canvas: Canvas) {
         when (indicator) {
             Indicator.WIFI -> {
                 if (whitelistSuspected) {
@@ -200,6 +251,5 @@ internal class IndicatorIcon(context: Context, private val indicator: Indicator)
                 canvas.drawLine(17.7f, 12f, 21.5f, 12f, ink)
             }
         }
-        canvas.restoreToCount(saved)
     }
 }
