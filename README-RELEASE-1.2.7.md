@@ -8,4 +8,7 @@ Temperature shadow revision: independent shadow for exterior and cabin temperatu
 Media settings: removed the sample preview view, its stored reference and periodic style/size refresh; actual floating media strip and all settings retained. Temperature shadows and backup keys included. Version 1.2.7 (45).
 
 Help revision: offline native nine-chapter manual and ? button between author support and minimize settings; no new permissions, services or changes to overlays/preferences. Version 1.2.7 (45).
-\nVisibility revision: nine independent per-package bits; conditional journal entry; themed accordion with summary icons; legacy blacklist migration and backward subset, cached rule map, existing foreground cadence, touch-safe hidden windows, help and backup schema updated. CarPlay detector unchanged. Version 1.2.7 (45).\n
+
+Visibility revision: nine independent per-package bits; conditional journal entry; themed accordion with summary icons; legacy blacklist migration and backward subset, cached rule map, existing foreground cadence, touch-safe hidden windows, help and backup schema updated. CarPlay detector unchanged. Version 1.2.7 (45).
+
+CarPlay hiding confirmed by users. See [CHANGELOG.md](CHANGELOG.md) for the consolidated changes.
