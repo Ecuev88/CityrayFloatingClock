@@ -1,0 +1,28 @@
+name: Publish signed GeelyOverBar 1.3
+on:
+  push:
+    branches: [release-assets-1.3]
+    paths:
+      - 'release/GeelyOverBar-1.3.apk'
+      - '.github/workflows/publish-geelyoverbar-1.3.yml'
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify signed APK
+        run: |
+          set -euo pipefail
+          echo "5252f98feea64335dde235c8ecd80f8979cc2bac98412cef7ff203a35d607f0b  release/GeelyOverBar-1.3.apk" | sha256sum -c -
+      - name: Create public release and upload approved APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release create v1.3 release/GeelyOverBar-1.3.apk --repo "$GITHUB_REPOSITORY" --target "361e1f6422787d53218858ddc6c645344904bbcb" --title "GeelyOverBar by Михалыч 1.3" --notes-file release/1.3-notes.md --latest
+          gh release view v1.3 --repo "$GITHUB_REPOSITORY" --json tagName,name,isDraft,isPrerelease,assets,url
