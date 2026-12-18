@@ -1,0 +1,25 @@
+name: Publish GeelyOverBar 1.4.1
+on:
+  push:
+    branches: [release-1.4.1]
+    paths:
+      - 'release-1.4.1/**'
+      - '.github/workflows/publish-geelyoverbar-141.yml'
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify the exact signed APK and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = "Ecuev88/CityrayFloatingClock"
+          cd release-1.4.1
+          sha256sum -c SHA256SUMS.txt
+          gh release create v1.4.1 GeelyOverBar-1.4.1-signed.apk --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "GeelyOverBar by Михалыч 1.4.1" --notes-file RELEASE_NOTES.md --latest
